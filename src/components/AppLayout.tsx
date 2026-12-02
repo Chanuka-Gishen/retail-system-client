@@ -33,6 +33,7 @@ import {
   LineChart,
   ScanLine,
   Printer,
+  MapPin,
 } from 'lucide-react';
 import { useAuthStore } from '../lib/auth-store';
 import { pushQueuedSync, pullCatalogDelta, posDb } from '../lib/pos-db';
@@ -106,14 +107,14 @@ export const navSections: NavParentSection[] = [
     title: 'Catalog & Inventory',
     icon: Warehouse,
     badge: null,
-    description: 'Product SKUs, barcodes & warehouse balances',
+    description: 'Item SKUs, cartons, barcodes & warehouse balances',
     items: [
       {
-        name: 'Product Catalog',
+        name: 'Item Management',
         href: '/catalog',
         icon: Layers,
         badge: null,
-        description: 'SKUs, pricing & barcodes',
+        description: 'Items, categories, cartons & pricing',
       },
       {
         name: 'Inventory Balances',
@@ -239,6 +240,13 @@ export const navSections: NavParentSection[] = [
         icon: ShieldCheck,
         badge: null,
         description: 'Staff directory, roles & permissions',
+      },
+      {
+        name: 'Stores & Warehouses',
+        href: '/locations',
+        icon: MapPin,
+        badge: null,
+        description: 'Branches, warehouses & plan limits',
       },
       {
         name: 'Subscription & Billing',

@@ -23,7 +23,7 @@ import {
   ScanLine,
 } from 'lucide-react';
 import { apiClient } from '../../../lib/api-client';
-import { useAuthStore } from '../../../lib/auth-store';
+import { useAuthStore, isMerchantOwnerOrSuperAdmin } from '../../../lib/auth-store';
 
 interface StocktakeItem {
   variantId: string;
@@ -44,7 +44,8 @@ const STORAGE_KEY = 'retail_pos_active_stocktake_session';
 
 export default function StocktakePage() {
   const router = useRouter();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, user } = useAuthStore();
+  const canAdjustStock = isMerchantOwnerOrSuperAdmin(user);
   const scanInputRef = useRef<HTMLInputElement>(null);
 
   // Warehouses
@@ -458,15 +459,17 @@ export default function StocktakePage() {
               <span>Reset Session</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setIsConfirmModalOpen(true)}
-              disabled={items.length === 0}
-              className="inline-flex items-center space-x-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl text-xs sm:text-sm font-black shadow-xl shadow-emerald-900/30 transition"
-            >
-              <FileCheck2 className="w-4 h-4" />
-              <span>Reconcile Stock ({stats.shortageCount + stats.overageCount} Discrepancies)</span>
-            </button>
+            {canAdjustStock && (
+              <button
+                type="button"
+                onClick={() => setIsConfirmModalOpen(true)}
+                disabled={items.length === 0}
+                className="inline-flex items-center space-x-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl text-xs sm:text-sm font-black shadow-xl shadow-emerald-900/30 transition"
+              >
+                <FileCheck2 className="w-4 h-4" />
+                <span>Reconcile Stock ({stats.shortageCount + stats.overageCount} Discrepancies)</span>
+              </button>
+            )}
           </div>
         )}
       </div>

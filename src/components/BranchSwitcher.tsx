@@ -46,6 +46,12 @@ export function BranchSwitcher() {
     };
 
     loadBranches();
+
+    const handleBranchesUpdated = () => {
+      loadBranches();
+    };
+    window.addEventListener('branchesUpdated', handleBranchesUpdated);
+    return () => window.removeEventListener('branchesUpdated', handleBranchesUpdated);
   }, [isAuthenticated]);
 
   // Click outside listener to close dropdown

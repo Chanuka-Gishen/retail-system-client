@@ -1367,7 +1367,7 @@ export default function InvoicesPage() {
                     <thead className="bg-slate-900 border-b border-slate-800 text-slate-400 uppercase font-semibold">
                       <tr>
                         <th className="py-2.5 px-3 w-10 text-center">Return?</th>
-                        <th className="py-2.5 px-3">Product / SKU</th>
+                        <th className="py-2.5 px-3">Item / SKU</th>
                         <th className="py-2.5 px-3 text-center">Purchased</th>
                         <th className="py-2.5 px-3 text-center">Already Returned</th>
                         <th className="py-2.5 px-3 text-center">Available</th>

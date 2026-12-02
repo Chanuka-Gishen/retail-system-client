@@ -97,7 +97,7 @@ export default function SupplierInvoicesPage() {
         apiClient<any>('/purchasing/suppliers?limit=100'),
         apiClient<any>('/purchasing/orders?limit=100').catch(() => ({ items: [] })),
         apiClient<any>('/purchasing/grn?limit=100').catch(() => ({ items: [] })),
-        apiClient<any>('/catalog/variants?limit=100').catch(() => ({ items: [] })),
+        apiClient<any>('/catalog/variants?limit=500').catch(() => ({ items: [] })),
       ]);
 
       setInvoices(invRes?.items || []);

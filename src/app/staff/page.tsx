@@ -1224,7 +1224,7 @@ export default function StaffManagementPage() {
                 >
                   <option value="CASHIER">CASHIER (POS Sales, Checkout & Slips)</option>
                   <option value="BRANCH_MANAGER">BRANCH_MANAGER (Store Operations & Daily Sessions)</option>
-                  <option value="INVENTORY_CLERK">INVENTORY_CLERK (GRN Receiving & Stock Adjustments)</option>
+                  <option value="INVENTORY_CLERK">INVENTORY_CLERK (GRN Receiving & Stock Tracking)</option>
                   <option value="ACCOUNTANT">ACCOUNTANT (General Ledger & Reports)</option>
                   <option value="MERCHANT_ADMIN">MERCHANT_ADMIN (Full Organization Administration)</option>
                   {customRoles.length > 0 && <option value="CUSTOM">CUSTOM ROLE (Tailored Permissions)</option>}
@@ -1450,7 +1450,7 @@ export default function StaffManagementPage() {
                   >
                     <option value="CASHIER">CASHIER (POS Sales, Checkout & Slips)</option>
                     <option value="BRANCH_MANAGER">BRANCH_MANAGER (Store Operations & Daily Sessions)</option>
-                    <option value="INVENTORY_CLERK">INVENTORY_CLERK (GRN Receiving & Stock Adjustments)</option>
+                    <option value="INVENTORY_CLERK">INVENTORY_CLERK (GRN Receiving & Stock Tracking)</option>
                     <option value="ACCOUNTANT">ACCOUNTANT (General Ledger & Reports)</option>
                     <option value="MERCHANT_ADMIN">MERCHANT_ADMIN (Full Organization Administration)</option>
                     {customRoles.length > 0 && <option value="CUSTOM">CUSTOM ROLE (Tailored Permissions)</option>}

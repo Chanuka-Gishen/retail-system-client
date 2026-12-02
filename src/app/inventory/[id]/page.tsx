@@ -24,13 +24,14 @@ import {
   Package,
 } from 'lucide-react';
 import { apiClient } from '../../../lib/api-client';
-import { useAuthStore } from '../../../lib/auth-store';
+import { useAuthStore, isMerchantOwnerOrSuperAdmin } from '../../../lib/auth-store';
 import { BarcodeSvg } from '../../../components/BarcodeSvg';
 
 export default function InventoryItemDetailPage() {
   const params = useParams();
   const router = useRouter();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, user } = useAuthStore();
+  const canAdjustStock = isMerchantOwnerOrSuperAdmin(user);
   const variantId = params.id as string;
 
   const [isLoading, setIsLoading] = useState(true);
@@ -195,14 +196,16 @@ export default function InventoryItemDetailPage() {
             <span>Print Labels & Tags</span>
           </Link>
 
-          <button
-            type="button"
-            onClick={() => setIsAdjustmentModalOpen(true)}
-            className="inline-flex items-center space-x-2 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs sm:text-sm font-bold shadow-lg shadow-emerald-900/30 transition"
-          >
-            <ArrowUpDown className="w-4 h-4" />
-            <span>Adjust Stock</span>
-          </button>
+          {canAdjustStock && (
+            <button
+              type="button"
+              onClick={() => setIsAdjustmentModalOpen(true)}
+              className="inline-flex items-center space-x-2 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs sm:text-sm font-bold shadow-lg shadow-emerald-900/30 transition"
+            >
+              <ArrowUpDown className="w-4 h-4" />
+              <span>Adjust Stock</span>
+            </button>
+          )}
 
           <Link
             href={`/inventory/transfers?variantId=${variant.id}`}

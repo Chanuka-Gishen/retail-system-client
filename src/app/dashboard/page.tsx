@@ -634,7 +634,7 @@ export default function DashboardPage() {
             <Layers className="w-5 h-5" />
           </div>
           <h3 className="font-bold text-white text-base group-hover:text-sky-400 transition">
-            Product Catalog
+            Item Management
           </h3>
           <p className="text-xs text-slate-400 mt-1">
             Manage SKUs, variants, prices, barcodes, and tax classifications

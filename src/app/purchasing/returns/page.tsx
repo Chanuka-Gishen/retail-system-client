@@ -85,9 +85,9 @@ export default function SupplierReturnsPage() {
       const [retRes, supRes, whRes, grnRes, catRes] = await Promise.all([
         apiClient<any>(`/purchasing/returns?${q.toString()}`),
         apiClient<any>('/purchasing/suppliers?limit=100'),
-        apiClient<any>('/warehouses').catch(() => []),
+        apiClient<any>('/merchant/warehouses').catch(() => []),
         apiClient<any>('/purchasing/grn?limit=100').catch(() => ({ items: [] })),
-        apiClient<any>('/catalog/variants?limit=100').catch(() => ({ items: [] })),
+        apiClient<any>('/catalog/variants?limit=500').catch(() => ({ items: [] })),
       ]);
 
       setReturns(retRes?.items || []);

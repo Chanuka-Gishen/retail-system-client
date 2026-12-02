@@ -6,7 +6,17 @@ export interface UserProfile {
   firstName: string;
   lastName: string;
   role: string;
+  isOwner?: boolean;
   merchantId: string;
+}
+
+export function isMerchantOwnerOrSuperAdmin(user: UserProfile | null | undefined): boolean {
+  if (!user) return false;
+  return (
+    user.role === 'MERCHANT_OWNER' ||
+    user.role === 'SUPER_ADMIN' ||
+    Boolean(user.isOwner)
+  );
 }
 
 export interface BranchInfo {

@@ -21,14 +21,15 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { apiClient } from '../../lib/api-client';
-import { useAuthStore } from '../../lib/auth-store';
+import { useAuthStore, isMerchantOwnerOrSuperAdmin } from '../../lib/auth-store';
 import { Pagination } from '../../components/Pagination';
 import { TableSkeleton } from '../../components/TableSkeleton';
 import { EmptyState } from '../../components/EmptyState';
 
 export default function InventoryPage() {
   const router = useRouter();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, user } = useAuthStore();
+  const canAdjustStock = isMerchantOwnerOrSuperAdmin(user);
 
   const [activeTab, setActiveTab] = useState<'BALANCES' | 'BATCHES'>('BALANCES');
   const [warehouses, setWarehouses] = useState<any[]>([]);
@@ -366,16 +367,18 @@ export default function InventoryPage() {
           </Link>
 
           {activeTab === 'BALANCES' ? (
-            <button
-              onClick={() => {
-                setAdjWarehouseId(selectedWarehouseId || (warehouses[0]?.id ?? ''));
-                setIsAdjustmentModalOpen(true);
-              }}
-              className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-4 rounded-xl flex items-center space-x-2 transition text-sm"
-            >
-              <Plus className="w-4 h-4" />
-              <span>New Adjustment</span>
-            </button>
+            canAdjustStock && (
+              <button
+                onClick={() => {
+                  setAdjWarehouseId(selectedWarehouseId || (warehouses[0]?.id ?? ''));
+                  setIsAdjustmentModalOpen(true);
+                }}
+                className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-4 rounded-xl flex items-center space-x-2 transition text-sm"
+              >
+                <Plus className="w-4 h-4" />
+                <span>New Adjustment</span>
+              </button>
+            )
           ) : (
             <button
               onClick={() => {
@@ -474,8 +477,8 @@ export default function InventoryPage() {
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-950 border-b border-slate-800 text-slate-400 uppercase font-semibold">
                   <tr>
-                    <th className="py-3 px-4">Variant SKU</th>
-                    <th className="py-3 px-4">Product Name</th>
+                    <th className="py-3 px-4">Item SKU</th>
+                    <th className="py-3 px-4">Item Name</th>
                     <th className="py-3 px-4 text-right">Quantity On Hand</th>
                     <th className="py-3 px-4 text-right">Allocated</th>
                     <th className="py-3 px-4 text-right">Available for Sale</th>
@@ -492,9 +495,9 @@ export default function InventoryPage() {
                       icon={Warehouse}
                       isSearchActive={false}
                       title="No stock records in this warehouse"
-                      description="This warehouse doesn’t have any recorded stock balances yet. Create a stock adjustment or post a GRN to add stock."
-                      actionLabel="New Adjustment"
-                      onAction={() => setIsAdjustmentModalOpen(true)}
+                      description="This warehouse doesn’t have any recorded stock balances yet. Post a GRN or contact the Merchant Owner for an opening stock adjustment."
+                      actionLabel={canAdjustStock ? 'New Adjustment' : undefined}
+                      onAction={canAdjustStock ? () => setIsAdjustmentModalOpen(true) : undefined}
                     />
                   ) : (
                     balances.map((b) => (
@@ -644,7 +647,7 @@ export default function InventoryPage() {
                 <thead className="bg-slate-950 border-b border-slate-800 text-slate-400 uppercase font-semibold">
                   <tr>
                     <th className="py-3 px-4">Batch Number</th>
-                    <th className="py-3 px-4">Product & SKU</th>
+                    <th className="py-3 px-4">Item & SKU</th>
                     <th className="py-3 px-4 text-right">Cost Price</th>
                     <th className="py-3 px-4 text-right">Selling Price</th>
                     <th className="py-3 px-4 text-right">On Hand</th>
@@ -662,7 +665,7 @@ export default function InventoryPage() {
                       theme="dark"
                       icon={Layers}
                       isSearchActive={!!batchSearch}
-                      title="No product batches found"
+                      title="No item batches found"
                       description="No batches match your filter. Batches are automatically created when Goods Received Notes (GRN) are posted, or you can record opening batches manually."
                       actionLabel="Create Opening Batch"
                       onAction={() => setIsNewBatchModalOpen(true)}
@@ -780,7 +783,7 @@ export default function InventoryPage() {
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center space-x-2">
                 <Layers className="w-5 h-5 text-emerald-400" />
-                <h2 className="text-lg font-bold text-white">Record Opening Product Batch</h2>
+                <h2 className="text-lg font-bold text-white">Record Opening Item Batch</h2>
               </div>
               <button onClick={() => setIsNewBatchModalOpen(false)} className="text-slate-400 hover:text-white">
                 <X className="w-5 h-5" />
@@ -808,7 +811,7 @@ export default function InventoryPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Product Variant *
+                  Item Variant *
                 </label>
                 <select
                   required
@@ -1016,8 +1019,8 @@ export default function InventoryPage() {
         </div>
       )}
 
-      {/* MODAL: STOCK ADJUSTMENT */}
-      {isAdjustmentModalOpen && (
+      {/* MODAL: STOCK ADJUSTMENT (Super Admin / Merchant Owner Only) */}
+      {isAdjustmentModalOpen && canAdjustStock && (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg p-6 space-y-5 shadow-2xl">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
@@ -1051,7 +1054,7 @@ export default function InventoryPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Product Variant *
+                  Item Variant *
                 </label>
                 <select
                   required

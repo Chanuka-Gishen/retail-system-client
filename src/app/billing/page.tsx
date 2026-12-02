@@ -525,9 +525,18 @@ export default function MerchantBillingPage() {
               Resource Quota & Tier Capacity
             </h2>
           </div>
-          <span className="text-xs text-slate-400">
-            Plan: <strong className="text-white">{subscription?.plan?.name || 'Professional'}</strong>
-          </span>
+          <div className="flex items-center space-x-3">
+            <span className="text-xs text-slate-400">
+              Plan: <strong className="text-white">{subscription?.plan?.name || 'Professional'}</strong>
+            </span>
+            <Link
+              href="/locations"
+              className="px-3 py-1.5 bg-slate-950 hover:bg-slate-800 border border-slate-700 rounded-lg text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition flex items-center space-x-1"
+            >
+              <span>Manage Locations</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
@@ -996,7 +1005,7 @@ export default function MerchantBillingPage() {
                         </li>
                         <li className="flex items-center space-x-2">
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                          <span>{plan.maxProducts.toLocaleString()} Product Catalog Items</span>
+                          <span>{plan.maxProducts.toLocaleString()} Item Catalog Entries</span>
                         </li>
                       </ul>
                     </div>

@@ -2,9 +2,21 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Search, Plus, Edit2, X, Check, RefreshCw, AlertCircle, Layers } from 'lucide-react';
+import {
+  Search,
+  Plus,
+  Edit2,
+  X,
+  Check,
+  RefreshCw,
+  AlertCircle,
+  Layers,
+  FolderTree,
+  Package,
+  Lock,
+} from 'lucide-react';
 import { apiClient } from '../../lib/api-client';
-import { useAuthStore } from '../../lib/auth-store';
+import { useAuthStore, isMerchantOwnerOrSuperAdmin } from '../../lib/auth-store';
 import { pullCatalogDelta } from '../../lib/pos-db';
 import { Pagination } from '../../components/Pagination';
 import { TableSkeleton } from '../../components/TableSkeleton';
@@ -12,11 +24,14 @@ import { EmptyState } from '../../components/EmptyState';
 
 export default function CatalogPage() {
   const router = useRouter();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, user } = useAuthStore();
+  const isMerchantOwner = isMerchantOwnerOrSuperAdmin(user);
 
-  const [products, setProducts] = useState<any[]>([]);
+  const [items, setItems] = useState<any[]>([]);
+  const [categories, setCategories] = useState<any[]>([]);
   const [taxProfiles, setTaxProfiles] = useState<any[]>([]);
   const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
   const [totalPages, setTotalPages] = useState(1);
@@ -25,27 +40,43 @@ export default function CatalogPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Modals state
+  // Item Modals state
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [editingProduct, setEditingProduct] = useState<any | null>(null);
+  const [editingItem, setEditingItem] = useState<any | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Add Product Form fields
+  // Add Item Form fields
   const [newCode, setNewCode] = useState('');
   const [newName, setNewName] = useState('');
+  const [newCategoryId, setNewCategoryId] = useState('');
   const [newUnit, setNewUnit] = useState('PCS');
+  const [newPiecesPerCarton, setNewPiecesPerCarton] = useState('1');
   const [newBarcode, setNewBarcode] = useState('');
   const [newCostPrice, setNewCostPrice] = useState('');
   const [newSellingPrice, setNewSellingPrice] = useState('');
   const [newTaxProfileId, setNewTaxProfileId] = useState('');
 
-  // Edit Product Form fields
+  // Edit Item Form fields
   const [editName, setEditName] = useState('');
+  const [editCategoryId, setEditCategoryId] = useState('');
   const [editUnit, setEditUnit] = useState('PCS');
+  const [editPiecesPerCarton, setEditPiecesPerCarton] = useState('1');
   const [editCostPrice, setEditCostPrice] = useState('');
   const [editSellingPrice, setEditSellingPrice] = useState('');
   const [editBarcode, setEditBarcode] = useState('');
+  const [editTaxProfileId, setEditTaxProfileId] = useState('');
+
+  // Category Management Modal state
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
+  const [catCode, setCatCode] = useState('');
+  const [catName, setCatName] = useState('');
+  const [catDesc, setCatDesc] = useState('');
+  const [catParentId, setCatParentId] = useState('');
+  const [catIsActive, setCatIsActive] = useState(true);
+  const [isSavingCategory, setIsSavingCategory] = useState(false);
+  const [catError, setCatError] = useState<string | null>(null);
 
   // 1. Auth Guard
   useEffect(() => {
@@ -54,7 +85,7 @@ export default function CatalogPage() {
     }
   }, [isAuthenticated, router]);
 
-  // 2. Fetch Catalog and Tax Profiles
+  // 2. Fetch Items, Categories, and Tax Profiles
   const fetchCatalog = async () => {
     setIsLoading(true);
     setErrorMsg(null);
@@ -63,17 +94,27 @@ export default function CatalogPage() {
       q.set('page', String(page));
       q.set('limit', String(limit));
       if (search) q.set('search', search);
+      if (categoryFilter) q.set('categoryId', categoryFilter);
 
       const res = await apiClient<any>(`/catalog/products?${q.toString()}`);
-      setProducts(res?.items || (Array.isArray(res) ? res : []));
+      setItems(res?.items || (Array.isArray(res) ? res : []));
       if (res?.meta) {
         setTotalPages(res.meta.totalPages || 1);
         setTotalItems(res.meta.total || 0);
       }
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to load catalog');
+      setErrorMsg(err.message || 'Failed to load item catalog');
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const fetchCategories = async () => {
+    try {
+      const res = await apiClient<any[]>('/catalog/categories');
+      setCategories(Array.isArray(res) ? res : []);
+    } catch {
+      // ignore
     }
   };
 
@@ -88,38 +129,51 @@ export default function CatalogPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [search]);
+  }, [search, categoryFilter]);
 
   useEffect(() => {
     if (isAuthenticated) {
       fetchCatalog();
+    }
+  }, [page, limit, search, categoryFilter, isAuthenticated]);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      fetchCategories();
       fetchTaxProfiles();
     }
-  }, [page, limit, search, isAuthenticated]);
+  }, [isAuthenticated]);
 
-  // Open Edit Modal
+  // Open Edit Item Modal
   const openEditModal = (p: any) => {
-    setEditingProduct(p);
+    setEditingItem(p);
     const mainVariant = p.variants?.[0];
     setEditName(p.name || '');
+    setEditCategoryId(p.categoryId || '');
     setEditUnit(p.unit || 'PCS');
+    const pcsPerCtn = mainVariant?.piecesPerCarton || p.piecesPerCarton || 1;
+    setEditPiecesPerCarton(String(pcsPerCtn));
     setEditSellingPrice(mainVariant ? String(mainVariant.sellingPrice) : '0');
     setEditCostPrice(mainVariant ? String(mainVariant.costPrice) : '0');
     setEditBarcode(mainVariant?.barcode || '');
+    setEditTaxProfileId(p.taxProfileId || '');
     setIsEditModalOpen(true);
   };
 
-  // Submit Add Product
-  const handleAddProduct = async (e: React.FormEvent) => {
+  // Submit Add Item
+  const handleAddItem = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
     setErrorMsg(null);
 
     try {
+      const pcsPerCarton = Math.max(1, parseInt(newPiecesPerCarton, 10) || 1);
       const payload: any = {
         code: newCode.trim().toUpperCase(),
         name: newName.trim(),
+        categoryId: newCategoryId || undefined,
         unit: newUnit,
+        piecesPerCarton: pcsPerCarton,
         barcode: newBarcode.trim() || undefined,
         costPrice: parseFloat(newCostPrice) || 0,
         sellingPrice: parseFloat(newSellingPrice) || 0,
@@ -131,46 +185,49 @@ export default function CatalogPage() {
         body: payload,
       });
 
-      setSuccessMsg(`Product "${newName}" created successfully!`);
+      setSuccessMsg(`Item "${newName}" created successfully!`);
       setIsAddModalOpen(false);
 
       // Reset form
       setNewCode('');
       setNewName('');
+      setNewCategoryId('');
+      setNewPiecesPerCarton('1');
       setNewBarcode('');
       setNewCostPrice('');
       setNewSellingPrice('');
       setNewTaxProfileId('');
 
-      // Refresh data & offline cache
       await fetchCatalog();
       pullCatalogDelta().catch(() => {});
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to create product');
+      setErrorMsg(err.message || 'Failed to create item');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // Submit Edit Product
-  const handleEditProduct = async (e: React.FormEvent) => {
+  // Submit Edit Item
+  const handleEditItem = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingProduct) return;
+    if (!editingItem) return;
     setIsSubmitting(true);
     setErrorMsg(null);
 
     try {
-      // Update master product
-      await apiClient(`/catalog/products/${editingProduct.id}`, {
+      const pcsPerCarton = Math.max(1, parseInt(editPiecesPerCarton, 10) || 1);
+      await apiClient(`/catalog/products/${editingItem.id}`, {
         method: 'PUT',
         body: {
           name: editName.trim(),
+          categoryId: editCategoryId || null,
+          taxProfileId: editTaxProfileId || null,
           unit: editUnit,
+          piecesPerCarton: pcsPerCarton,
         },
       });
 
-      // Update variant prices and barcode if variant exists
-      const mainVariant = editingProduct.variants?.[0];
+      const mainVariant = editingItem.variants?.[0];
       if (mainVariant) {
         await apiClient(`/catalog/variants/${mainVariant.id}`, {
           method: 'PUT',
@@ -179,21 +236,89 @@ export default function CatalogPage() {
             costPrice: parseFloat(editCostPrice) || 0,
             sellingPrice: parseFloat(editSellingPrice) || 0,
             barcode: editBarcode.trim() || undefined,
+            piecesPerCarton: pcsPerCarton,
           },
         });
       }
 
-      setSuccessMsg(`Product "${editName}" updated successfully!`);
+      setSuccessMsg(`Item "${editName}" updated successfully!`);
       setIsEditModalOpen(false);
-      setEditingProduct(null);
+      setEditingItem(null);
 
-      // Refresh data & offline cache
       await fetchCatalog();
       pullCatalogDelta().catch(() => {});
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to update product');
+      setErrorMsg(err.message || 'Failed to update item');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  // Category Handlers (Merchant Owner only)
+  const resetCategoryForm = () => {
+    setEditingCategoryId(null);
+    setCatCode('');
+    setCatName('');
+    setCatDesc('');
+    setCatParentId('');
+    setCatIsActive(true);
+    setCatError(null);
+  };
+
+  const handleEditCategoryClick = (cat: any) => {
+    if (!isMerchantOwner) return;
+    setEditingCategoryId(cat.id);
+    setCatCode(cat.code || '');
+    setCatName(cat.name || '');
+    setCatDesc(cat.description || '');
+    setCatParentId(cat.parentId || '');
+    setCatIsActive(cat.isActive !== false);
+    setCatError(null);
+  };
+
+  const handleSaveCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isMerchantOwner) {
+      setCatError('Only the Merchant Owner is permitted to create or edit categories.');
+      return;
+    }
+    setIsSavingCategory(true);
+    setCatError(null);
+
+    try {
+      if (editingCategoryId) {
+        await apiClient(`/catalog/categories/${editingCategoryId}`, {
+          method: 'PUT',
+          body: {
+            code: catCode.trim().toUpperCase(),
+            name: catName.trim(),
+            description: catDesc.trim() || null,
+            parentId: catParentId || null,
+            isActive: catIsActive,
+          },
+        });
+        setSuccessMsg(`Category "${catName.trim()}" updated successfully!`);
+      } else {
+        await apiClient('/catalog/categories', {
+          method: 'POST',
+          body: {
+            code: catCode.trim().toUpperCase(),
+            name: catName.trim(),
+            description: catDesc.trim() || undefined,
+            parentId: catParentId || undefined,
+          },
+        });
+        setSuccessMsg(`Category "${catName.trim()}" created successfully!`);
+      }
+
+      resetCategoryForm();
+      await fetchCategories();
+      await fetchCatalog();
+      pullCatalogDelta().catch(() => {});
+    } catch (err: any) {
+      setCatError(err.message || 'Failed to save category');
+    } finally {
+      setIsSavingCategory(false);
     }
   };
 
@@ -202,25 +327,39 @@ export default function CatalogPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Product Catalog</h1>
-          <p className="text-sm text-slate-400 mt-1">Manage SKUs, variants, prices, and tax rates</p>
+          <h1 className="text-2xl font-bold text-white tracking-tight">Item Management</h1>
+          <p className="text-sm text-slate-400 mt-1">
+            Manage items, categories, carton packaging sizes, pricing, and tax profiles
+          </p>
         </div>
 
-        <div className="flex items-center space-x-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             onClick={() => fetchCatalog()}
             disabled={isLoading}
             className="p-2.5 bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 rounded-xl transition"
-            title="Refresh Catalog"
+            title="Refresh Items"
           >
             <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
           </button>
+
+          <button
+            onClick={() => {
+              resetCategoryForm();
+              setIsCategoryModalOpen(true);
+            }}
+            className="bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 font-semibold py-2.5 px-4 rounded-xl flex items-center space-x-2 transition text-sm"
+          >
+            <FolderTree className="w-4 h-4 text-amber-400" />
+            <span>Categories ({categories.length})</span>
+          </button>
+
           <button
             onClick={() => setIsAddModalOpen(true)}
             className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-4 rounded-xl flex items-center space-x-2 transition text-sm"
           >
             <Plus className="w-4 h-4" />
-            <span>Add New Product</span>
+            <span>Add New Item</span>
           </button>
         </div>
       </div>
@@ -249,38 +388,52 @@ export default function CatalogPage() {
         </div>
       )}
 
-      {/* Search Input */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex items-center justify-between space-x-3">
-        <div className="flex items-center space-x-3 flex-1">
+      {/* Search & Category Filter */}
+      <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="flex items-center space-x-3 flex-1 w-full">
           <Search className="w-5 h-5 text-slate-500 shrink-0" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter catalog by product title, SKU, or barcode..."
+            placeholder="Filter items by name, SKU, or barcode..."
             className="bg-transparent w-full text-white placeholder-slate-500 text-sm focus:outline-none"
           />
+          {search && (
+            <button
+              onClick={() => setSearch('')}
+              className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 text-xs flex items-center gap-1 transition"
+              title="Clear search"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
-        {search && (
-          <button
-            onClick={() => setSearch('')}
-            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 text-xs flex items-center gap-1 transition"
-            title="Clear search"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        )}
+
+        <select
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+          className="w-full sm:w-56 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
+        >
+          <option value="">All Categories</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name} ({c.code})
+            </option>
+          ))}
+        </select>
       </div>
 
-      {/* Products Table */}
+      {/* Items Table */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-950 border-b border-slate-800 text-slate-400 uppercase font-semibold">
               <tr>
                 <th className="py-3 px-4">Code / SKU</th>
-                <th className="py-3 px-4">Product Name</th>
-                <th className="py-3 px-4">Unit</th>
+                <th className="py-3 px-4">Item Name</th>
+                <th className="py-3 px-4">Category</th>
+                <th className="py-3 px-4">Unit / Carton</th>
                 <th className="py-3 px-4">Selling Price (LKR)</th>
                 <th className="py-3 px-4">Cost Price (LKR)</th>
                 <th className="py-3 px-4">Tax Profile</th>
@@ -289,27 +442,31 @@ export default function CatalogPage() {
             </thead>
             <tbody className="divide-y divide-slate-800 text-slate-200">
               {isLoading ? (
-                <TableSkeleton columns={7} rows={6} theme="dark" />
-              ) : products.length === 0 ? (
+                <TableSkeleton columns={8} rows={6} theme="dark" />
+              ) : items.length === 0 ? (
                 <EmptyState
-                  colSpan={7}
+                  colSpan={8}
                   theme="dark"
                   icon={Layers}
-                  isSearchActive={Boolean(search)}
+                  isSearchActive={Boolean(search || categoryFilter)}
                   searchQuery={search}
-                  title={search ? 'No products match your search' : 'Your catalog is empty'}
+                  title={search || categoryFilter ? 'No items match your search' : 'Your item catalog is empty'}
                   description={
-                    search
-                      ? `No products or barcodes match "${search}". Try checking for spelling mistakes or clear the filter.`
-                      : 'You haven’t added any products or services yet. Create your first product to begin sales and inventory tracking.'
+                    search || categoryFilter
+                      ? `No items or barcodes match your active filter. Try clearing the search filter.`
+                      : 'You haven’t added any items yet. Create your first item to begin sales, GRN receiving, and inventory tracking.'
                   }
-                  onResetFilters={() => setSearch('')}
-                  actionLabel="Add New Product"
+                  onResetFilters={() => {
+                    setSearch('');
+                    setCategoryFilter('');
+                  }}
+                  actionLabel="Add New Item"
                   onAction={() => setIsAddModalOpen(true)}
                 />
               ) : (
-                products.map((p) => {
+                items.map((p) => {
                   const mainVariant = p.variants?.[0];
+                  const pcsPerCarton = mainVariant?.piecesPerCarton || p.piecesPerCarton || 1;
                   return (
                     <tr key={p.id} className="hover:bg-slate-850 transition">
                       <td className="py-3 px-4 font-mono text-blue-400 font-medium">
@@ -328,7 +485,26 @@ export default function CatalogPage() {
                           </div>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-slate-400 uppercase">{p.unit || 'PCS'}</td>
+                      <td className="py-3 px-4">
+                        {p.category ? (
+                          <span className="bg-slate-800 text-slate-300 border border-slate-700 px-2 py-0.5 rounded text-[10px] font-medium">
+                            {p.category.name}
+                          </span>
+                        ) : (
+                          <span className="text-slate-500">Uncategorized</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className="text-slate-300 uppercase font-semibold">{p.unit || 'PCS'}</span>
+                        {pcsPerCarton > 1 ? (
+                          <div className="mt-0.5 inline-flex items-center gap-1 ml-1.5 bg-indigo-950 text-indigo-300 border border-indigo-800 px-1.5 py-0.5 rounded text-[10px] font-bold">
+                            <Package className="w-3 h-3" />
+                            <span>{pcsPerCarton} pcs/ctn</span>
+                          </div>
+                        ) : (
+                          <div className="text-[10px] text-slate-500">1 pc/ctn</div>
+                        )}
+                      </td>
                       <td className="py-3 px-4 font-bold text-emerald-400">
                         {mainVariant ? Number(mainVariant.sellingPrice).toFixed(2) : '-'}
                       </td>
@@ -371,12 +547,12 @@ export default function CatalogPage() {
         />
       </div>
 
-      {/* MODAL 1: ADD NEW PRODUCT */}
+      {/* MODAL 1: ADD NEW ITEM */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg p-6 space-y-5 shadow-2xl">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <h2 className="text-lg font-bold text-white">Create New Catalog Product</h2>
+              <h2 className="text-lg font-bold text-white">Create New Catalog Item</h2>
               <button
                 onClick={() => setIsAddModalOpen(false)}
                 className="text-slate-400 hover:text-white transition"
@@ -385,16 +561,16 @@ export default function CatalogPage() {
               </button>
             </div>
 
-            <form onSubmit={handleAddProduct} className="space-y-4">
+            <form onSubmit={handleAddItem} className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Product Code / SKU *
+                    Item Code / SKU *
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="PRD-MILK-1L"
+                    placeholder="ITM-MILK-1L"
                     value={newCode}
                     onChange={(e) => setNewCode(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
@@ -402,26 +578,28 @@ export default function CatalogPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Unit of Measure *
+                    Category
                   </label>
                   <select
-                    value={newUnit}
-                    onChange={(e) => setNewUnit(e.target.value)}
+                    value={newCategoryId}
+                    onChange={(e) => setNewCategoryId(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
                   >
-                    <option value="PCS">PCS (Pieces)</option>
-                    <option value="KG">KG (Kilograms)</option>
-                    <option value="LTR">LTR (Liters)</option>
-                    <option value="BOX">BOX (Cartons)</option>
-                    <option value="PACK">PACK (Packets)</option>
-                    <option value="MTR">MTR (Meters)</option>
+                    <option value="">Uncategorized</option>
+                    {categories
+                      .filter((c) => c.isActive !== false)
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
                   </select>
                 </div>
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Product Title / Name *
+                  Item Title / Name *
                 </label>
                 <input
                   type="text"
@@ -436,7 +614,45 @@ export default function CatalogPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Cost Price (LKR) *
+                    Base Unit of Measure *
+                  </label>
+                  <select
+                    value={newUnit}
+                    onChange={(e) => setNewUnit(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                  >
+                    <option value="PCS">PCS (Pieces)</option>
+                    <option value="KG">KG (Kilograms)</option>
+                    <option value="LTR">LTR (Liters)</option>
+                    <option value="PACK">PACK (Packets)</option>
+                    <option value="BOX">BOX (Boxes)</option>
+                    <option value="MTR">MTR (Meters)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-indigo-300 mb-1">
+                    Pieces Per Carton *
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    required
+                    value={newPiecesPerCarton}
+                    onChange={(e) => setNewPiecesPerCarton(e.target.value)}
+                    placeholder="e.g. 12"
+                    className="w-full bg-slate-950 border border-indigo-800/70 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500"
+                  />
+                  <p className="text-[10px] text-slate-500 mt-1">
+                    Used to unpack cartons into pieces on GRN
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Cost Price per Piece (LKR) *
                   </label>
                   <input
                     type="number"
@@ -451,7 +667,7 @@ export default function CatalogPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Selling Price (LKR) *
+                    Selling Price per Piece (LKR) *
                   </label>
                   <input
                     type="number"
@@ -511,7 +727,7 @@ export default function CatalogPage() {
                   disabled={isSubmitting}
                   className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold px-5 py-2 rounded-xl text-sm transition"
                 >
-                  {isSubmitting ? 'Creating Product...' : 'Create Product'}
+                  {isSubmitting ? 'Creating Item...' : 'Create Item'}
                 </button>
               </div>
             </form>
@@ -519,14 +735,14 @@ export default function CatalogPage() {
         </div>
       )}
 
-      {/* MODAL 2: EDIT PRODUCT */}
-      {isEditModalOpen && editingProduct && (
+      {/* MODAL 2: EDIT ITEM */}
+      {isEditModalOpen && editingItem && (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg p-6 space-y-5 shadow-2xl">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div>
-                <h2 className="text-lg font-bold text-white">Edit Product Details</h2>
-                <div className="text-xs text-blue-400 font-mono mt-0.5">{editingProduct.code}</div>
+                <h2 className="text-lg font-bold text-white">Edit Item Details</h2>
+                <div className="text-xs text-blue-400 font-mono mt-0.5">{editingItem.code}</div>
               </div>
               <button
                 onClick={() => setIsEditModalOpen(false)}
@@ -536,24 +752,43 @@ export default function CatalogPage() {
               </button>
             </div>
 
-            <form onSubmit={handleEditProduct} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Product Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
-                />
+            <form onSubmit={handleEditItem} className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="col-span-2 sm:col-span-1">
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Item Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <div className="col-span-2 sm:col-span-1">
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Category
+                  </label>
+                  <select
+                    value={editCategoryId}
+                    onChange={(e) => setEditCategoryId(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                  >
+                    <option value="">Uncategorized</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Unit of Measure *
+                    Base Unit of Measure *
                   </label>
                   <select
                     value={editUnit}
@@ -563,11 +798,28 @@ export default function CatalogPage() {
                     <option value="PCS">PCS (Pieces)</option>
                     <option value="KG">KG (Kilograms)</option>
                     <option value="LTR">LTR (Liters)</option>
-                    <option value="BOX">BOX (Cartons)</option>
                     <option value="PACK">PACK (Packets)</option>
+                    <option value="BOX">BOX (Boxes)</option>
                     <option value="MTR">MTR (Meters)</option>
                   </select>
                 </div>
+                <div>
+                  <label className="block text-xs font-semibold text-indigo-300 mb-1">
+                    Pieces Per Carton *
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    required
+                    value={editPiecesPerCarton}
+                    onChange={(e) => setEditPiecesPerCarton(e.target.value)}
+                    className="w-full bg-slate-950 border border-indigo-800/70 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
                     Barcode
@@ -579,12 +831,29 @@ export default function CatalogPage() {
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
                   />
                 </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Tax Profile
+                  </label>
+                  <select
+                    value={editTaxProfileId}
+                    onChange={(e) => setEditTaxProfileId(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                  >
+                    <option value="">None (0% Exempt)</option>
+                    {taxProfiles.map((tp) => (
+                      <option key={tp.id} value={tp.id}>
+                        {tp.name} ({Number(tp.ratePercentage)}%)
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Cost Price (LKR) *
+                    Cost Price per Piece (LKR) *
                   </label>
                   <input
                     type="number"
@@ -598,7 +867,7 @@ export default function CatalogPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Selling Price (LKR) *
+                    Selling Price per Piece (LKR) *
                   </label>
                   <input
                     type="number"
@@ -629,6 +898,212 @@ export default function CatalogPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3: ITEM CATEGORIES MANAGEMENT (MERCHANT OWNER ONLY FOR CREATE/EDIT) */}
+      {isCategoryModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xl p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto text-slate-100">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center space-x-2">
+                <FolderTree className="w-5 h-5 text-amber-400" />
+                <div>
+                  <h2 className="text-lg font-bold text-white">Item Categories</h2>
+                  <p className="text-[11px] text-slate-400">
+                    Organize catalog items and POS filter tabs
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => {
+                  setIsCategoryModalOpen(false);
+                  resetCategoryForm();
+                }}
+                className="text-slate-400 hover:text-white transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {!isMerchantOwner ? (
+              <div className="p-3.5 bg-amber-950/60 border border-amber-800 rounded-xl text-amber-300 text-xs flex items-center space-x-2">
+                <Lock className="w-4 h-4 shrink-0 text-amber-400" />
+                <span>
+                  Read-only view: Only the Merchant Owner can create or edit categories.
+                </span>
+              </div>
+            ) : (
+              <form
+                onSubmit={handleSaveCategory}
+                className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3 text-xs"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-bold uppercase tracking-wider text-emerald-400">
+                    {editingCategoryId ? 'Edit Category' : 'Add New Category'}
+                  </span>
+                  {editingCategoryId && (
+                    <button
+                      type="button"
+                      onClick={resetCategoryForm}
+                      className="text-slate-400 hover:text-white underline text-[11px]"
+                    >
+                      Cancel Edit
+                    </button>
+                  )}
+                </div>
+
+                {catError && (
+                  <div className="p-2.5 bg-rose-950 border border-rose-800 rounded-lg text-rose-300 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{catError}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-300 font-semibold mb-1">
+                      Category Code *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={catCode}
+                      onChange={(e) => setCatCode(e.target.value.toUpperCase())}
+                      placeholder="CAT-BEV"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 font-mono uppercase text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-300 font-semibold mb-1">
+                      Category Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={catName}
+                      onChange={(e) => setCatName(e.target.value)}
+                      placeholder="Beverages & Dairy"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-300 font-semibold mb-1">
+                      Parent Category
+                    </label>
+                    <select
+                      value={catParentId}
+                      onChange={(e) => setCatParentId(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+                    >
+                      <option value="">None (Top Level)</option>
+                      {categories
+                        .filter((c) => c.id !== editingCategoryId)
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} ({c.code})
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-slate-300 font-semibold mb-1">
+                      Description
+                    </label>
+                    <input
+                      type="text"
+                      value={catDesc}
+                      onChange={(e) => setCatDesc(e.target.value)}
+                      placeholder="Optional description..."
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                </div>
+
+                {editingCategoryId && (
+                  <label className="flex items-center space-x-2 cursor-pointer pt-1">
+                    <input
+                      type="checkbox"
+                      checked={catIsActive}
+                      onChange={(e) => setCatIsActive(e.target.checked)}
+                      className="rounded bg-slate-900 border-slate-700 text-emerald-600 focus:ring-0"
+                    />
+                    <span className="text-slate-300 font-medium">Category is Active</span>
+                  </label>
+                )}
+
+                <div className="pt-1 flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={isSavingCategory}
+                    className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold px-4 py-2 rounded-lg transition"
+                  >
+                    {isSavingCategory
+                      ? 'Saving...'
+                      : editingCategoryId
+                      ? 'Update Category'
+                      : 'Create Category'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* Existing Categories List */}
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold uppercase text-slate-400">
+                Existing Item Categories ({categories.length})
+              </h4>
+              <div className="divide-y divide-slate-800 border border-slate-800 rounded-xl bg-slate-950 max-h-64 overflow-y-auto text-xs">
+                {categories.length === 0 ? (
+                  <div className="p-4 text-center text-slate-500">No categories found.</div>
+                ) : (
+                  categories.map((c) => (
+                    <div
+                      key={c.id}
+                      className="p-3 flex items-center justify-between hover:bg-slate-900 transition"
+                    >
+                      <div>
+                        <div className="flex items-center space-x-2">
+                          <span className="font-bold text-white">{c.name}</span>
+                          <span className="font-mono text-[10px] text-blue-400 bg-blue-950/60 border border-blue-800/70 px-1.5 py-0.5 rounded">
+                            {c.code}
+                          </span>
+                          {c.isActive === false && (
+                            <span className="text-[10px] bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded">
+                              Inactive
+                            </span>
+                          )}
+                        </div>
+                        {(c.description || c.parent) && (
+                          <div className="text-[11px] text-slate-400 mt-0.5">
+                            {c.parent ? `Parent: ${c.parent.name}` : ''}
+                            {c.parent && c.description ? ' • ' : ''}
+                            {c.description || ''}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex items-center space-x-3">
+                        <span className="text-slate-400 text-[11px]">
+                          {c._count?.products || 0} items
+                        </span>
+                        {isMerchantOwner && (
+                          <button
+                            type="button"
+                            onClick={() => handleEditCategoryClick(c)}
+                            className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-blue-400 hover:text-blue-300 rounded-lg text-[11px] font-semibold inline-flex items-center space-x-1 transition"
+                          >
+                            <Edit2 className="w-3 h-3" />
+                            <span>Edit</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}

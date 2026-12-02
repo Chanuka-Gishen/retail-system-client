@@ -17,16 +17,22 @@ import {
   ShieldAlert,
   Printer,
   Eye,
+  Edit2,
+  Lock,
 } from 'lucide-react';
 import { apiClient } from '../../lib/api-client';
-import { useAuthStore } from '../../lib/auth-store';
+import { useAuthStore, isMerchantOwnerOrSuperAdmin } from '../../lib/auth-store';
 import { Pagination } from '../../components/Pagination';
 import { TableSkeleton } from '../../components/TableSkeleton';
 import { EmptyState } from '../../components/EmptyState';
 
+const CONTACT_PHONE_REGEX = /^0\d{9}$/;
+const CONTACT_PHONE_MSG = 'Contact number must be 10 digits starting with 0 (e.g. 0771234567).';
+
 export default function SuppliersPage() {
   const router = useRouter();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, user } = useAuthStore();
+  const isMerchantOwner = isMerchantOwnerOrSuperAdmin(user);
 
   // State
   const [suppliers, setSuppliers] = useState<any[]>([]);
@@ -86,11 +92,17 @@ export default function SuppliersPage() {
 
   // Edit Supplier Form State
   const [editSupplier, setEditSupplier] = useState<any>(null);
+  const [drawerError, setDrawerError] = useState<string | null>(null);
+  const [drawerSuccess, setDrawerSuccess] = useState<string | null>(null);
+  const [isSavingSupplier, setIsSavingSupplier] = useState(false);
 
-  // New Category State
+  // Category Form State (Create / Edit)
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [newCategoryCode, setNewCategoryCode] = useState('');
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newCategoryDesc, setNewCategoryDesc] = useState('');
+  const [newCategoryActive, setNewCategoryActive] = useState(true);
+  const [catError, setCatError] = useState<string | null>(null);
 
   // Contact Form State
   const [newContact, setNewContact] = useState({
@@ -168,6 +180,8 @@ export default function SuppliersPage() {
   const handleSelectSupplier = (id: string) => {
     setSelectedSupplierId(id);
     setActiveDrawerTab('overview');
+    setDrawerError(null);
+    setDrawerSuccess(null);
     loadSupplierDashboard(id);
   };
 
@@ -195,6 +209,16 @@ export default function SuppliersPage() {
   const handleCreateSupplier = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    const cleanPhone = (newSupplier.phone || '').trim();
+    const cleanPhone2 = (newSupplier.phoneSecondary || '').trim();
+    if (cleanPhone && !CONTACT_PHONE_REGEX.test(cleanPhone)) {
+      setErrorMsg(`Primary Contact Number: ${CONTACT_PHONE_MSG}`);
+      return;
+    }
+    if (cleanPhone2 && !CONTACT_PHONE_REGEX.test(cleanPhone2)) {
+      setErrorMsg(`Secondary Contact Number: ${CONTACT_PHONE_MSG}`);
+      return;
+    }
     try {
       await apiClient('/purchasing/suppliers', {
         method: 'POST',
@@ -237,35 +261,93 @@ export default function SuppliersPage() {
     }
   };
 
-  // Update Supplier Details
+  // Update Supplier Details (Merchant Owner only)
   const handleUpdateSupplier = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSupplierId || !editSupplier) return;
+    if (!isMerchantOwner) {
+      setDrawerError('Only the Merchant Owner is permitted to edit supplier details.');
+      return;
+    }
+    setDrawerError(null);
+    setDrawerSuccess(null);
+
+    const cleanPhone = (editSupplier.phone || '').trim();
+    const cleanPhone2 = (editSupplier.phoneSecondary || '').trim();
+    if (cleanPhone && !CONTACT_PHONE_REGEX.test(cleanPhone)) {
+      setDrawerError(`Primary Contact Number: ${CONTACT_PHONE_MSG}`);
+      return;
+    }
+    if (cleanPhone2 && !CONTACT_PHONE_REGEX.test(cleanPhone2)) {
+      setDrawerError(`Secondary Contact Number: ${CONTACT_PHONE_MSG}`);
+      return;
+    }
+
+    setIsSavingSupplier(true);
     try {
+      const payload = {
+        code: (editSupplier.code || '').trim().toUpperCase() || undefined,
+        name: (editSupplier.name || '').trim(),
+        businessRegNumber: editSupplier.businessRegNumber ?? '',
+        supplierType: editSupplier.supplierType || 'COMPANY',
+        categoryId: editSupplier.categoryId ?? '',
+        status: editSupplier.status || 'ACTIVE',
+        contactPerson: editSupplier.contactPerson ?? '',
+        email: editSupplier.email ?? '',
+        phone: cleanPhone,
+        phoneSecondary: cleanPhone2,
+        website: editSupplier.website ?? '',
+        address: editSupplier.address ?? '',
+        city: editSupplier.city ?? '',
+        district: editSupplier.district ?? '',
+        country: editSupplier.country ?? '',
+        billingAddress: editSupplier.billingAddress ?? '',
+        deliveryAddress: editSupplier.deliveryAddress ?? '',
+        taxNumber: editSupplier.taxNumber ?? '',
+        creditDays: Number(editSupplier.creditDays ?? 30),
+        creditLimit: Number(editSupplier.creditLimit ?? 0),
+        preferredPaymentMethod: editSupplier.preferredPaymentMethod ?? '',
+        defaultCurrency: editSupplier.defaultCurrency || 'LKR',
+        bankName: editSupplier.bankName ?? '',
+        bankBranch: editSupplier.bankBranch ?? '',
+        bankAccountName: editSupplier.bankAccountName ?? '',
+        bankAccountNumber: editSupplier.bankAccountNumber ?? '',
+        notes: editSupplier.notes ?? '',
+        internalRemarks: editSupplier.internalRemarks ?? '',
+      };
+
       await apiClient(`/purchasing/suppliers/${selectedSupplierId}`, {
         method: 'PUT',
-        body: JSON.stringify(editSupplier),
+        body: JSON.stringify(payload),
       });
+      setDrawerSuccess('Supplier profile updated successfully!');
       setSuccessMsg('Supplier profile updated!');
-      loadSupplierDashboard(selectedSupplierId);
+      await loadSupplierDashboard(selectedSupplierId);
       loadData();
     } catch (err: any) {
+      setDrawerError(err.message || 'Failed to update supplier');
       setErrorMsg(err.message || 'Failed to update supplier');
+    } finally {
+      setIsSavingSupplier(false);
     }
   };
 
   // Update Status
   const handleStatusChange = async (newStatus: string) => {
-    if (!selectedSupplierId) return;
+    if (!selectedSupplierId || !isMerchantOwner) return;
+    setDrawerError(null);
+    setDrawerSuccess(null);
     try {
       await apiClient(`/purchasing/suppliers/${selectedSupplierId}/status`, {
         method: 'PUT',
         body: JSON.stringify({ status: newStatus }),
       });
+      setDrawerSuccess(`Supplier status set to ${newStatus}`);
       setSuccessMsg(`Supplier status set to ${newStatus}`);
       loadSupplierDashboard(selectedSupplierId);
       loadData();
     } catch (err: any) {
+      setDrawerError(err.message || 'Failed to change status');
       setErrorMsg(err.message || 'Failed to change status');
     }
   };
@@ -274,10 +356,17 @@ export default function SuppliersPage() {
   const handleAddContact = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSupplierId) return;
+    setDrawerError(null);
+    setDrawerSuccess(null);
+    const cleanPhone = (newContact.phone || '').trim();
+    if (!CONTACT_PHONE_REGEX.test(cleanPhone)) {
+      setDrawerError(`Contact Phone: ${CONTACT_PHONE_MSG}`);
+      return;
+    }
     try {
       await apiClient(`/purchasing/suppliers/${selectedSupplierId}/contacts`, {
         method: 'POST',
-        body: JSON.stringify(newContact),
+        body: JSON.stringify({ ...newContact, phone: cleanPhone }),
       });
       setNewContact({
         name: '',
@@ -287,33 +376,69 @@ export default function SuppliersPage() {
         contactType: 'Sales',
         isPrimary: false,
       });
+      setDrawerSuccess('Contact added successfully!');
       setSuccessMsg('Contact added successfully!');
       loadSupplierDashboard(selectedSupplierId);
     } catch (err: any) {
+      setDrawerError(err.message || 'Failed to add contact');
       setErrorMsg(err.message || 'Failed to add contact');
     }
   };
 
-  // Create Category
-  const handleCreateCategory = async (e: React.FormEvent) => {
+  // Reset / Edit / Save Supplier Category (Merchant Owner only)
+  const resetCategoryForm = () => {
+    setEditingCategoryId(null);
+    setNewCategoryCode('');
+    setNewCategoryName('');
+    setNewCategoryDesc('');
+    setNewCategoryActive(true);
+    setCatError(null);
+  };
+
+  const handleEditCategoryClick = (cat: any) => {
+    if (!isMerchantOwner) return;
+    setEditingCategoryId(cat.id);
+    setNewCategoryCode(cat.code || '');
+    setNewCategoryName(cat.name || '');
+    setNewCategoryDesc(cat.description || '');
+    setNewCategoryActive(cat.isActive !== false);
+    setCatError(null);
+  };
+
+  const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isMerchantOwner) {
+      setCatError('Only the Merchant Owner can manage supplier categories.');
+      return;
+    }
+    setCatError(null);
     try {
-      await apiClient('/purchasing/suppliers/categories', {
-        method: 'POST',
-        body: JSON.stringify({
-          code: newCategoryCode,
-          name: newCategoryName,
-          description: newCategoryDesc,
-        }),
-      });
-      setSuccessMsg('Category created!');
-      setNewCategoryCode('');
-      setNewCategoryName('');
-      setNewCategoryDesc('');
-      setIsCategoryModalOpen(false);
+      if (editingCategoryId) {
+        await apiClient(`/purchasing/suppliers/categories/${editingCategoryId}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            code: newCategoryCode.trim().toUpperCase(),
+            name: newCategoryName.trim(),
+            description: newCategoryDesc.trim(),
+            isActive: newCategoryActive,
+          }),
+        });
+        setSuccessMsg('Supplier category updated!');
+      } else {
+        await apiClient('/purchasing/suppliers/categories', {
+          method: 'POST',
+          body: JSON.stringify({
+            code: newCategoryCode.trim().toUpperCase(),
+            name: newCategoryName.trim(),
+            description: newCategoryDesc.trim(),
+          }),
+        });
+        setSuccessMsg('Supplier category created!');
+      }
+      resetCategoryForm();
       loadData();
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to create category');
+      setCatError(err.message || 'Failed to save category');
     }
   };
 
@@ -640,25 +765,27 @@ export default function SuppliersPage() {
               </div>
 
               <div className="flex items-center gap-2">
-                {/* Status Quick Switch */}
-                <select
-                  value={supplierDashboard.supplier.status}
-                  onChange={(e) => handleStatusChange(e.target.value)}
-                  className="bg-slate-900 text-slate-200 border border-slate-700 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-emerald-500"
-                >
-                  <option value="ACTIVE" className="bg-slate-900 text-white">
-                    Status: ACTIVE
-                  </option>
-                  <option value="INACTIVE" className="bg-slate-900 text-white">
-                    Status: INACTIVE
-                  </option>
-                  <option value="SUSPENDED" className="bg-slate-900 text-white">
-                    Status: SUSPENDED
-                  </option>
-                  <option value="BLACKLISTED" className="bg-slate-900 text-white">
-                    Status: BLACKLISTED
-                  </option>
-                </select>
+                {/* Status Quick Switch (Merchant Owner only) */}
+                {isMerchantOwner && (
+                  <select
+                    value={supplierDashboard.supplier.status}
+                    onChange={(e) => handleStatusChange(e.target.value)}
+                    className="bg-slate-900 text-slate-200 border border-slate-700 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-emerald-500"
+                  >
+                    <option value="ACTIVE" className="bg-slate-900 text-white">
+                      Status: ACTIVE
+                    </option>
+                    <option value="INACTIVE" className="bg-slate-900 text-white">
+                      Status: INACTIVE
+                    </option>
+                    <option value="SUSPENDED" className="bg-slate-900 text-white">
+                      Status: SUSPENDED
+                    </option>
+                    <option value="BLACKLISTED" className="bg-slate-900 text-white">
+                      Status: BLACKLISTED
+                    </option>
+                  </select>
+                )}
 
                 <button
                   onClick={() => setSelectedSupplierId(null)}
@@ -678,11 +805,15 @@ export default function SuppliersPage() {
                 { id: 'grns', label: 'Goods Receipts' },
                 { id: 'invoices', label: 'Invoices' },
                 { id: 'contacts', label: 'Contacts' },
-                { id: 'edit', label: 'Edit Profile' },
+                ...(isMerchantOwner ? [{ id: 'edit', label: 'Edit Profile' }] : []),
               ].map((t) => (
                 <button
                   key={t.id}
-                  onClick={() => setActiveDrawerTab(t.id as any)}
+                  onClick={() => {
+                    setDrawerError(null);
+                    setDrawerSuccess(null);
+                    setActiveDrawerTab(t.id as any);
+                  }}
                   className={`py-3 px-3 border-b-2 font-medium whitespace-nowrap transition-colors ${
                     activeDrawerTab === t.id
                       ? 'border-emerald-500 text-emerald-400 bg-slate-900'
@@ -696,6 +827,29 @@ export default function SuppliersPage() {
 
             {/* Drawer Body */}
             <div className="p-6 flex-1 overflow-y-auto space-y-6 text-slate-200">
+              {drawerError && (
+                <div className="p-3 bg-rose-950 border border-rose-800 rounded-xl text-rose-300 text-xs flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                    <span>{drawerError}</span>
+                  </div>
+                  <button onClick={() => setDrawerError(null)} className="text-rose-400 hover:text-white">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+
+              {drawerSuccess && (
+                <div className="p-3 bg-emerald-950 border border-emerald-800 rounded-xl text-emerald-300 text-xs flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>{drawerSuccess}</span>
+                  </div>
+                  <button onClick={() => setDrawerSuccess(null)} className="text-emerald-400 hover:text-white">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
               {/* TAB 1: Live Dashboard */}
               {activeDrawerTab === 'overview' && (
                 <div className="space-y-6">
@@ -1065,14 +1219,16 @@ export default function SuppliersPage() {
                         />
                       </div>
                       <div>
-                        <label className="block text-slate-400 mb-1">Phone Number *</label>
+                        <label className="block text-slate-400 mb-1">Phone Number (0xxxxxxxxx) *</label>
                         <input
                           type="text"
                           required
+                          maxLength={10}
+                          pattern="0[0-9]{9}"
                           value={newContact.phone}
                           onChange={(e) => setNewContact({ ...newContact, phone: e.target.value })}
                           className="w-full bg-slate-900 border border-slate-800 text-white rounded px-2.5 py-1.5 focus:outline-none focus:border-emerald-500 placeholder-slate-500"
-                          placeholder="+94771234567"
+                          placeholder="0771234567"
                         />
                       </div>
                       <div>
@@ -1129,78 +1285,413 @@ export default function SuppliersPage() {
                 </div>
               )}
 
-              {/* TAB 7: Edit Profile */}
-              {activeDrawerTab === 'edit' && editSupplier && (
-                <form onSubmit={handleUpdateSupplier} className="space-y-4 text-xs">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-slate-400 mb-1">Supplier Name</label>
-                      <input
-                        type="text"
-                        value={editSupplier.name || ''}
-                        onChange={(e) => setEditSupplier({ ...editSupplier, name: e.target.value })}
-                        className="w-full bg-slate-950 border border-slate-800 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-slate-400 mb-1">Category</label>
-                      <select
-                        value={editSupplier.categoryId || ''}
-                        onChange={(e) => setEditSupplier({ ...editSupplier, categoryId: e.target.value })}
-                        className="w-full bg-slate-950 border border-slate-800 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500"
-                      >
-                        <option value="" className="bg-slate-900 text-slate-400">None</option>
-                        {categories.map((cat) => (
-                          <option key={cat.id} value={cat.id} className="bg-slate-900 text-white">
-                            {cat.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-slate-400 mb-1">Credit Limit (LKR)</label>
-                      <input
-                        type="number"
-                        value={editSupplier.creditLimit || 0}
-                        onChange={(e) => setEditSupplier({ ...editSupplier, creditLimit: Number(e.target.value) })}
-                        className="w-full bg-slate-950 border border-slate-800 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-slate-400 mb-1">Credit Days</label>
-                      <input
-                        type="number"
-                        value={editSupplier.creditDays || 30}
-                        onChange={(e) => setEditSupplier({ ...editSupplier, creditDays: Number(e.target.value) })}
-                        className="w-full bg-slate-950 border border-slate-800 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-slate-400 mb-1">Bank Name</label>
-                      <input
-                        type="text"
-                        value={editSupplier.bankName || ''}
-                        onChange={(e) => setEditSupplier({ ...editSupplier, bankName: e.target.value })}
-                        className="w-full bg-slate-950 border border-slate-800 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-slate-400 mb-1">Bank Account Number</label>
-                      <input
-                        type="text"
-                        value={editSupplier.bankAccountNumber || ''}
-                        onChange={(e) => setEditSupplier({ ...editSupplier, bankAccountNumber: e.target.value })}
-                        className="w-full bg-slate-950 border border-slate-800 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500"
-                      />
+              {/* TAB 7: Edit Complete Profile (Merchant Owner Only) */}
+              {activeDrawerTab === 'edit' && editSupplier && isMerchantOwner && (
+                <form onSubmit={handleUpdateSupplier} className="space-y-5 text-xs">
+                  {/* Section 1: Identity & Classification */}
+                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3">
+                    <h4 className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                      Identity & Business Details
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-slate-400 mb-1">Supplier Code *</label>
+                        <input
+                          type="text"
+                          required
+                          value={editSupplier.code || ''}
+                          onChange={(e) =>
+                            setEditSupplier({ ...editSupplier, code: e.target.value.toUpperCase() })
+                          }
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 font-mono uppercase focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Supplier Business Name *</label>
+                        <input
+                          type="text"
+                          required
+                          value={editSupplier.name || ''}
+                          onChange={(e) => setEditSupplier({ ...editSupplier, name: e.target.value })}
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Supplier Type</label>
+                        <select
+                          value={editSupplier.supplierType || 'COMPANY'}
+                          onChange={(e) =>
+                            setEditSupplier({ ...editSupplier, supplierType: e.target.value })
+                          }
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                        >
+                          <option value="COMPANY">Company / Corporate</option>
+                          <option value="INDIVIDUAL">Individual / Sole Proprietor</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Category</label>
+                        <select
+                          value={editSupplier.categoryId || ''}
+                          onChange={(e) =>
+                            setEditSupplier({ ...editSupplier, categoryId: e.target.value })
+                          }
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                        >
+                          <option value="">None</option>
+                          {categories.map((cat) => (
+                            <option key={cat.id} value={cat.id}>
+                              {cat.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Business Reg. Number</label>
+                        <input
+                          type="text"
+                          value={editSupplier.businessRegNumber || ''}
+                          onChange={(e) =>
+                            setEditSupplier({ ...editSupplier, businessRegNumber: e.target.value })
+                          }
+                          placeholder="PV-12345"
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Tax / TIN / VAT Number</label>
+                        <input
+                          type="text"
+                          value={editSupplier.taxNumber || ''}
+                          onChange={(e) =>
+                            setEditSupplier({ ...editSupplier, taxNumber: e.target.value })
+                          }
+                          placeholder="TIN-987654321"
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
                     </div>
                   </div>
 
-                  <div className="flex justify-end pt-3">
+                  {/* Section 2: Contact Details (0xxxxxxxxx Validated) */}
+                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3">
+                    <h4 className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                      Contact Details
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-slate-400 mb-1">Primary Contact Person</label>
+                        <input
+                          type="text"
+                          value={editSupplier.contactPerson || ''}
+                          onChange={(e) =>
+                            setEditSupplier({ ...editSupplier, contactPerson: e.target.value })
+                          }
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">
+                          Contact Number <span className="text-emerald-400">(0xxxxxxxxx)</span>
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={10}
+                          pattern="0[0-9]{9}"
+                          title="10-digit Sri Lankan phone number starting with 0 (e.g. 0771234567)"
+                          placeholder="0771234567"
+                          value={editSupplier.phone || ''}
+                          onChange={(e) =>
+                            setEditSupplier({ ...editSupplier, phone: e.target.value })
+                          }
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 font-mono focus:outline-none focus:border-emerald-500"
+                        />
+                        {editSupplier.phone &&
+                          !CONTACT_PHONE_REGEX.test(String(editSupplier.phone).trim()) && (
+                            <p className="text-[10px] text-rose-400 mt-1">{CONTACT_PHONE_MSG}</p>
+                          )}
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">
+                          Secondary Phone <span className="text-slate-500">(0xxxxxxxxx)</span>
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={10}
+                          pattern="0[0-9]{9}"
+                          title="10-digit phone number starting with 0 (e.g. 0112345678)"
+                          placeholder="0112345678"
+                          value={editSupplier.phoneSecondary || ''}
+                          onChange={(e) =>
+                            setEditSupplier({ ...editSupplier, phoneSecondary: e.target.value })
+                          }
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 font-mono focus:outline-none focus:border-emerald-500"
+                        />
+                        {editSupplier.phoneSecondary &&
+                          !CONTACT_PHONE_REGEX.test(
+                            String(editSupplier.phoneSecondary).trim(),
+                          ) && (
+                            <p className="text-[10px] text-rose-400 mt-1">{CONTACT_PHONE_MSG}</p>
+                          )}
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Email Address</label>
+                        <input
+                          type="email"
+                          value={editSupplier.email || ''}
+                          onChange={(e) =>
+                            setEditSupplier({ ...editSupplier, email: e.target.value })
+                          }
+                          placeholder="orders@supplier.com"
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-slate-400 mb-1">Website</label>
+                        <input
+                          type="text"
+                          value={editSupplier.website || ''}
+                          onChange={(e) =>
+                            setEditSupplier({ ...editSupplier, website: e.target.value })
+                          }
+                          placeholder="https://supplier.com"
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Section 3: Location & Addresses */}
+                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3">
+                    <h4 className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                      Address & Logistics
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-slate-400 mb-1">City</label>
+                        <input
+                          type="text"
+                          value={editSupplier.city || ''}
+                          onChange={(e) =>
+                            setEditSupplier({ ...editSupplier, city: e.target.value })
+                          }
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">District</label>
+                        <input
+                          type="text"
+                          value={editSupplier.district || ''}
+                          onChange={(e) =>
+                            setEditSupplier({ ...editSupplier, district: e.target.value })
+                          }
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Country</label>
+                        <input
+                          type="text"
+                          value={editSupplier.country || 'Sri Lanka'}
+                          onChange={(e) =>
+                            setEditSupplier({ ...editSupplier, country: e.target.value })
+                          }
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 mb-1">Registered Street Address</label>
+                      <textarea
+                        rows={2}
+                        value={editSupplier.address || ''}
+                        onChange={(e) =>
+                          setEditSupplier({ ...editSupplier, address: e.target.value })
+                        }
+                        className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-slate-400 mb-1">Billing Address</label>
+                        <textarea
+                          rows={2}
+                          value={editSupplier.billingAddress || ''}
+                          onChange={(e) =>
+                            setEditSupplier({ ...editSupplier, billingAddress: e.target.value })
+                          }
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Delivery / Dispatch Address</label>
+                        <textarea
+                          rows={2}
+                          value={editSupplier.deliveryAddress || ''}
+                          onChange={(e) =>
+                            setEditSupplier({ ...editSupplier, deliveryAddress: e.target.value })
+                          }
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Section 4: Credit & Banking */}
+                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3">
+                    <h4 className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                      Credit Terms & Banking
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-slate-400 mb-1">Credit Limit (LKR)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={editSupplier.creditLimit ?? 0}
+                          onChange={(e) =>
+                            setEditSupplier({
+                              ...editSupplier,
+                              creditLimit: Number(e.target.value),
+                            })
+                          }
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Credit Days</label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={editSupplier.creditDays ?? 30}
+                          onChange={(e) =>
+                            setEditSupplier({
+                              ...editSupplier,
+                              creditDays: Number(e.target.value),
+                            })
+                          }
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Preferred Payment Method</label>
+                        <select
+                          value={editSupplier.preferredPaymentMethod || 'BANK_TRANSFER'}
+                          onChange={(e) =>
+                            setEditSupplier({
+                              ...editSupplier,
+                              preferredPaymentMethod: e.target.value,
+                            })
+                          }
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                        >
+                          <option value="BANK_TRANSFER">Bank Transfer</option>
+                          <option value="CASH">Cash</option>
+                          <option value="CHEQUE">Cheque</option>
+                          <option value="ONLINE">Online</option>
+                          <option value="OTHER">Other</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Default Currency</label>
+                        <input
+                          type="text"
+                          value={editSupplier.defaultCurrency || 'LKR'}
+                          onChange={(e) =>
+                            setEditSupplier({
+                              ...editSupplier,
+                              defaultCurrency: e.target.value.toUpperCase(),
+                            })
+                          }
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 font-mono uppercase focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Bank Name</label>
+                        <input
+                          type="text"
+                          value={editSupplier.bankName || ''}
+                          onChange={(e) =>
+                            setEditSupplier({ ...editSupplier, bankName: e.target.value })
+                          }
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Bank Branch</label>
+                        <input
+                          type="text"
+                          value={editSupplier.bankBranch || ''}
+                          onChange={(e) =>
+                            setEditSupplier({ ...editSupplier, bankBranch: e.target.value })
+                          }
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Bank Account Name</label>
+                        <input
+                          type="text"
+                          value={editSupplier.bankAccountName || ''}
+                          onChange={(e) =>
+                            setEditSupplier({ ...editSupplier, bankAccountName: e.target.value })
+                          }
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Bank Account Number</label>
+                        <input
+                          type="text"
+                          value={editSupplier.bankAccountNumber || ''}
+                          onChange={(e) =>
+                            setEditSupplier({ ...editSupplier, bankAccountNumber: e.target.value })
+                          }
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 font-mono focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Section 5: Notes */}
+                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3">
+                    <h4 className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                      Notes & Remarks
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-slate-400 mb-1">General Notes</label>
+                        <textarea
+                          rows={2}
+                          value={editSupplier.notes || ''}
+                          onChange={(e) =>
+                            setEditSupplier({ ...editSupplier, notes: e.target.value })
+                          }
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Internal Remarks</label>
+                        <textarea
+                          rows={2}
+                          value={editSupplier.internalRemarks || ''}
+                          onChange={(e) =>
+                            setEditSupplier({ ...editSupplier, internalRemarks: e.target.value })
+                          }
+                          className="w-full bg-slate-900 border border-slate-800 text-white rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end pt-2">
                     <button
                       type="submit"
-                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-medium transition shadow-sm shadow-emerald-600/20"
+                      disabled={isSavingSupplier}
+                      className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl font-bold transition shadow-sm shadow-emerald-600/20"
                     >
-                      Save Profile Changes
+                      {isSavingSupplier ? 'Saving Changes...' : 'Save Complete Profile'}
                     </button>
                   </div>
                 </form>
@@ -1288,13 +1779,18 @@ export default function SuppliersPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-300 font-medium mb-1">Phone Number</label>
+                  <label className="block text-slate-300 font-medium mb-1">
+                    Phone Number <span className="text-emerald-400">(0xxxxxxxxx)</span>
+                  </label>
                   <input
                     type="text"
+                    maxLength={10}
+                    pattern="0[0-9]{9}"
+                    title="10-digit phone number starting with 0 (e.g. 0112345678)"
                     value={newSupplier.phone}
                     onChange={(e) => setNewSupplier({ ...newSupplier, phone: e.target.value })}
-                    placeholder="+94112345678"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                    placeholder="0112345678"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 font-mono text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                   />
                 </div>
                 <div>
@@ -1390,64 +1886,139 @@ export default function SuppliersPage() {
         </div>
       )}
 
-      {/* Category Manager Modal */}
+      {/* Category Manager Modal (Merchant Owner only for Create/Edit) */}
       {isCategoryModalOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 text-slate-100">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/80 flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 text-slate-100">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <h3 className="text-lg font-bold text-white flex items-center gap-2">
                 <Building2 className="w-5 h-5 text-emerald-400" />
                 Supplier Categories
               </h3>
               <button
-                onClick={() => setIsCategoryModalOpen(false)}
+                onClick={() => {
+                  setIsCategoryModalOpen(false);
+                  resetCategoryForm();
+                }}
                 className="text-slate-400 hover:text-white transition"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateCategory} className="space-y-3 text-xs">
-              <div>
-                <label className="block text-slate-300 font-medium mb-1">Category Code *</label>
-                <input
-                  type="text"
-                  required
-                  value={newCategoryCode}
-                  onChange={(e) => setNewCategoryCode(e.target.value.toUpperCase())}
-                  placeholder="e.g. WHOLESALE"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 font-mono uppercase text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                />
+            {!isMerchantOwner ? (
+              <div className="p-3 bg-amber-950/60 border border-amber-800 rounded-xl text-amber-300 text-xs flex items-center gap-2">
+                <Lock className="w-4 h-4 shrink-0 text-amber-400" />
+                <span>Read-only view: Only the Merchant Owner can create or edit categories.</span>
               </div>
-              <div>
-                <label className="block text-slate-300 font-medium mb-1">Category Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={newCategoryName}
-                  onChange={(e) => setNewCategoryName(e.target.value)}
-                  placeholder="e.g. Wholesale Distributors"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-              <button
-                type="submit"
-                className="w-full py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-medium transition shadow-sm shadow-emerald-600/20"
-              >
-                Add Category
-              </button>
-            </form>
+            ) : (
+              <form onSubmit={handleSaveCategory} className="space-y-3 text-xs bg-slate-950 p-4 rounded-xl border border-slate-800">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold uppercase tracking-wider text-emerald-400">
+                    {editingCategoryId ? 'Edit Supplier Category' : 'Add Supplier Category'}
+                  </span>
+                  {editingCategoryId && (
+                    <button
+                      type="button"
+                      onClick={resetCategoryForm}
+                      className="text-slate-400 hover:text-white underline text-[11px]"
+                    >
+                      Cancel Edit
+                    </button>
+                  )}
+                </div>
+
+                {catError && (
+                  <div className="p-2.5 bg-rose-950 border border-rose-800 rounded-lg text-rose-300 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{catError}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-300 font-medium mb-1">Category Code *</label>
+                    <input
+                      type="text"
+                      required
+                      value={newCategoryCode}
+                      onChange={(e) => setNewCategoryCode(e.target.value.toUpperCase())}
+                      placeholder="e.g. WHOLESALE"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 font-mono uppercase text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-300 font-medium mb-1">Category Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={newCategoryName}
+                      onChange={(e) => setNewCategoryName(e.target.value)}
+                      placeholder="e.g. Wholesale Distributors"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-medium mb-1">Description</label>
+                  <input
+                    type="text"
+                    value={newCategoryDesc}
+                    onChange={(e) => setNewCategoryDesc(e.target.value)}
+                    placeholder="Optional description..."
+                    className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+                {editingCategoryId && (
+                  <label className="flex items-center gap-2 cursor-pointer text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={newCategoryActive}
+                      onChange={(e) => setNewCategoryActive(e.target.checked)}
+                      className="rounded bg-slate-900 border-slate-700 text-emerald-600 focus:ring-0"
+                    />
+                    <span>Active</span>
+                  </label>
+                )}
+                <button
+                  type="submit"
+                  className="w-full py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-medium transition shadow-sm shadow-emerald-600/20"
+                >
+                  {editingCategoryId ? 'Update Category' : 'Add Category'}
+                </button>
+              </form>
+            )}
 
             <div className="border-t border-slate-800 pt-3">
               <h4 className="text-xs font-bold uppercase text-slate-400 mb-2">Existing Categories</h4>
-              <div className="divide-y divide-slate-800 max-h-48 overflow-y-auto text-xs">
+              <div className="divide-y divide-slate-800 max-h-56 overflow-y-auto text-xs">
                 {categories.map((c) => (
-                  <div key={c.id} className="py-2 flex items-center justify-between">
+                  <div key={c.id} className="py-2.5 flex items-center justify-between gap-2">
                     <div>
                       <span className="font-bold text-white">{c.name}</span>
                       <span className="text-slate-400 font-mono ml-2">({c.code})</span>
+                      {c.isActive === false && (
+                        <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
+                          Inactive
+                        </span>
+                      )}
+                      {c.description && (
+                        <div className="text-[11px] text-slate-500">{c.description}</div>
+                      )}
                     </div>
-                    <span className="text-slate-400">{c._count?.suppliers || 0} suppliers</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-slate-400">{c._count?.suppliers || 0} suppliers</span>
+                      {isMerchantOwner && (
+                        <button
+                          type="button"
+                          onClick={() => handleEditCategoryClick(c)}
+                          className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-blue-400 hover:text-blue-300 rounded-lg inline-flex items-center gap-1 transition"
+                        >
+                          <Edit2 className="w-3 h-3" />
+                          <span>Edit</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
