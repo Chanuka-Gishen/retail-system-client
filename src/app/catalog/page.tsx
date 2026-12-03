@@ -169,7 +169,7 @@ export default function CatalogPage() {
     try {
       const pcsPerCarton = Math.max(1, parseInt(newPiecesPerCarton, 10) || 1);
       const payload: any = {
-        code: newCode.trim().toUpperCase(),
+        code: newCode.trim() ? newCode.trim().toUpperCase() : undefined,
         name: newName.trim(),
         categoryId: newCategoryId || undefined,
         unit: newUnit,
@@ -290,7 +290,7 @@ export default function CatalogPage() {
         await apiClient(`/catalog/categories/${editingCategoryId}`, {
           method: 'PUT',
           body: {
-            code: catCode.trim().toUpperCase(),
+            code: catCode.trim() ? catCode.trim().toUpperCase() : undefined,
             name: catName.trim(),
             description: catDesc.trim() || null,
             parentId: catParentId || null,
@@ -302,7 +302,7 @@ export default function CatalogPage() {
         await apiClient('/catalog/categories', {
           method: 'POST',
           body: {
-            code: catCode.trim().toUpperCase(),
+            code: catCode.trim() ? catCode.trim().toUpperCase() : undefined,
             name: catName.trim(),
             description: catDesc.trim() || undefined,
             parentId: catParentId || undefined,
@@ -565,12 +565,11 @@ export default function CatalogPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Item Code / SKU *
+                    Item Code / SKU <span className="text-slate-500 font-normal">(Optional)</span>
                   </label>
                   <input
                     type="text"
-                    required
-                    placeholder="ITM-MILK-1L"
+                    placeholder="Auto-generated if blank (e.g. ITM-0001)"
                     value={newCode}
                     onChange={(e) => setNewCode(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
@@ -964,14 +963,13 @@ export default function CatalogPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-slate-300 font-semibold mb-1">
-                      Category Code *
+                      Category Code <span className="text-slate-500 font-normal">(Optional)</span>
                     </label>
                     <input
                       type="text"
-                      required
                       value={catCode}
                       onChange={(e) => setCatCode(e.target.value.toUpperCase())}
-                      placeholder="CAT-BEV"
+                      placeholder="Auto-generated if blank (e.g. CAT-0001)"
                       className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 font-mono uppercase text-white focus:outline-none focus:border-emerald-500"
                     />
                   </div>

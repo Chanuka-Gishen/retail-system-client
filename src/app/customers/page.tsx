@@ -22,6 +22,7 @@ export default function CustomersPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   // Modals state
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -100,6 +101,7 @@ export default function CustomersPage() {
     setEditPhone(c.phone || '');
     setEditEmail(c.email || '');
     setEditCreditLimit(String(c.creditLimit || 0));
+    setModalError(null);
     setIsEditModalOpen(true);
   };
 
@@ -123,8 +125,15 @@ export default function CustomersPage() {
   // Handle Add Customer
   const handleAddCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanedPhone = newPhone.trim();
+    if (!/^\d{10}$/.test(cleanedPhone)) {
+      setModalError('Mobile phone number is required and must be exactly 10 digits (e.g. 0771234567).');
+      return;
+    }
+
     setIsSubmitting(true);
     setErrorMsg(null);
+    setModalError(null);
 
     try {
       await apiClient('/customers', {
@@ -132,7 +141,7 @@ export default function CustomersPage() {
         body: {
           code: newCode.trim() || undefined,
           name: newName.trim(),
-          phone: newPhone.trim() || undefined,
+          phone: cleanedPhone,
           email: newEmail.trim() || undefined,
           creditLimit: parseFloat(newCreditLimit) || 0,
         },
@@ -150,7 +159,7 @@ export default function CustomersPage() {
 
       await fetchCustomers();
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to create customer');
+      setModalError(err.message || 'Failed to create customer');
     } finally {
       setIsSubmitting(false);
     }
@@ -160,15 +169,22 @@ export default function CustomersPage() {
   const handleEditCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeCustomer) return;
+    const cleanedPhone = editPhone.trim();
+    if (!/^\d{10}$/.test(cleanedPhone)) {
+      setModalError('Mobile phone number is required and must be exactly 10 digits (e.g. 0771234567).');
+      return;
+    }
+
     setIsSubmitting(true);
     setErrorMsg(null);
+    setModalError(null);
 
     try {
       await apiClient(`/customers/${activeCustomer.id}`, {
         method: 'PUT',
         body: {
           name: editName.trim(),
-          phone: editPhone.trim() || undefined,
+          phone: cleanedPhone,
           email: editEmail.trim() || undefined,
           creditLimit: parseFloat(editCreditLimit) || 0,
         },
@@ -179,7 +195,7 @@ export default function CustomersPage() {
       setActiveCustomer(null);
       await fetchCustomers();
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to update customer');
+      setModalError(err.message || 'Failed to update customer');
     } finally {
       setIsSubmitting(false);
     }
@@ -430,6 +446,12 @@ export default function CustomersPage() {
             </div>
 
             <form onSubmit={handleAddCustomer} className="space-y-4">
+              {modalError && (
+                <div className="p-3 bg-rose-950 border border-rose-800 rounded-xl text-xs text-rose-200 flex items-center space-x-2">
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span>{modalError}</span>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
                   Customer Code (Optional)
@@ -460,14 +482,19 @@ export default function CustomersPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Phone Number
+                    Mobile Phone (10 digits) *
                   </label>
                   <input
                     type="tel"
-                    placeholder="+94771234567"
+                    required
+                    inputMode="numeric"
+                    maxLength={10}
+                    pattern="\d{10}"
+                    title="Enter 10 digits (e.g. 0771234567)"
+                    placeholder="0771234567"
                     value={newPhone}
-                    onChange={(e) => setNewPhone(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                    onChange={(e) => setNewPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500 font-mono"
                   />
                 </div>
                 <div>
@@ -534,6 +561,12 @@ export default function CustomersPage() {
             </div>
 
             <form onSubmit={handleEditCustomer} className="space-y-4">
+              {modalError && (
+                <div className="p-3 bg-rose-950 border border-rose-800 rounded-xl text-xs text-rose-200 flex items-center space-x-2">
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span>{modalError}</span>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
                   Customer Name *
@@ -550,13 +583,19 @@ export default function CustomersPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Phone Number
+                    Mobile Phone (10 digits) *
                   </label>
                   <input
                     type="tel"
+                    required
+                    inputMode="numeric"
+                    maxLength={10}
+                    pattern="\d{10}"
+                    title="Enter 10 digits (e.g. 0771234567)"
+                    placeholder="0771234567"
                     value={editPhone}
-                    onChange={(e) => setEditPhone(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                    onChange={(e) => setEditPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500 font-mono"
                   />
                 </div>
                 <div>

@@ -7,6 +7,7 @@ export interface CachedProduct {
   code: string;
   name: string;
   unit: string;
+  categoryId?: string;
   taxProfileId?: string;
   taxRate?: number;
   isInclusiveTax?: boolean;
@@ -15,12 +16,19 @@ export interface CachedProduct {
 export interface CachedBatch {
   id: string;
   batchNumber: string;
+  warehouseId?: string;
   costPrice: number;
   sellingPrice: number;
   quantityOnHand: number;
   manufacturingDate?: string;
   expiryDate?: string;
   receivedDate: string;
+}
+
+export interface CachedStockBalance {
+  warehouseId: string;
+  quantityOnHand: number;
+  quantityAvailable: number;
 }
 
 export interface CachedVariant {
@@ -35,6 +43,63 @@ export interface CachedVariant {
   discountPercentage?: number;
   discountAmount?: number;
   batches?: CachedBatch[];
+  stockBalances?: CachedStockBalance[];
+}
+
+export function getVariantSellableStock(
+  variant: CachedVariant,
+  warehouseId?: string,
+): {
+  availableQty: number;
+  isOutOfStock: boolean;
+  allExpired: boolean;
+  nonExpiredBatches: CachedBatch[];
+} {
+  const allBatches = variant.batches || [];
+  const scopedBatches =
+    warehouseId && allBatches.some((b) => b.warehouseId)
+      ? allBatches.filter((b) => !b.warehouseId || b.warehouseId === warehouseId)
+      : allBatches;
+
+  const now = new Date();
+  const nonExpiredBatches = scopedBatches.filter(
+    (b) => !b.expiryDate || new Date(b.expiryDate) >= now,
+  );
+  const allExpired = scopedBatches.length > 0 && nonExpiredBatches.length === 0;
+
+  let balanceQty: number | undefined;
+  if (Array.isArray(variant.stockBalances) && variant.stockBalances.length > 0) {
+    if (warehouseId) {
+      const whBal = variant.stockBalances.find((sb) => sb.warehouseId === warehouseId);
+      balanceQty = whBal ? Number(whBal.quantityOnHand || 0) : 0;
+    } else {
+      balanceQty = variant.stockBalances.reduce(
+        (sum, sb) => sum + Number(sb.quantityOnHand || 0),
+        0,
+      );
+    }
+  }
+
+  let availableQty = 0;
+  if (!allExpired) {
+    if (nonExpiredBatches.length > 0) {
+      const batchQty = nonExpiredBatches.reduce(
+        (sum, b) => sum + Number(b.quantityOnHand || 0),
+        0,
+      );
+      availableQty =
+        balanceQty !== undefined ? Math.max(0, Math.min(batchQty, balanceQty)) : Math.max(0, batchQty);
+    } else {
+      availableQty = Math.max(0, balanceQty ?? 0);
+    }
+  }
+
+  return {
+    availableQty: Math.round(availableQty * 1000) / 1000,
+    isOutOfStock: availableQty <= 0,
+    allExpired,
+    nonExpiredBatches,
+  };
 }
 
 export interface QueuedOfflineSale {
@@ -93,15 +158,35 @@ export class PosOfflineDatabase extends Dexie {
 
 export const posDb = new PosOfflineDatabase();
 
+const POS_CATALOG_SCHEMA_VERSION = '2';
+
 export async function pullCatalogDelta(): Promise<{ count: number; watermark: string }> {
   try {
     const localProductCount = await posDb.products.count();
+    const schemaVersion =
+      typeof window !== 'undefined' ? localStorage.getItem('pos_catalog_schema_version') : null;
+    const isSchemaCurrent = schemaVersion === POS_CATALOG_SCHEMA_VERSION;
     const lastWatermark =
-      localProductCount > 0 && typeof window !== 'undefined'
+      isSchemaCurrent && localProductCount > 0 && typeof window !== 'undefined'
         ? localStorage.getItem('pos_catalog_watermark')
         : null;
     const queryStr = lastWatermark ? `?since=${encodeURIComponent(lastWatermark)}` : '';
     const res = await apiClient<{ serverTimestamp: string; delta: any }>(`/pos/sync/catalog-delta${queryStr}`);
+
+    if (res?.delta?.categories && typeof window !== 'undefined' && Array.isArray(res.delta.categories) && res.delta.categories.length > 0) {
+      if (!lastWatermark) {
+        localStorage.setItem('pos_cached_categories', JSON.stringify(res.delta.categories));
+      } else {
+        try {
+          const existing = JSON.parse(localStorage.getItem('pos_cached_categories') || '[]');
+          const map = new Map<string, any>((Array.isArray(existing) ? existing : []).map((c: any) => [c.id, c]));
+          res.delta.categories.forEach((c: any) => map.set(c.id, c));
+          localStorage.setItem('pos_cached_categories', JSON.stringify(Array.from(map.values())));
+        } catch {
+          localStorage.setItem('pos_cached_categories', JSON.stringify(res.delta.categories));
+        }
+      }
+    }
 
     if (res?.delta?.products) {
       await posDb.transaction('rw', posDb.products, posDb.variants, async () => {
@@ -112,6 +197,7 @@ export async function pullCatalogDelta(): Promise<{ count: number; watermark: st
             code: prod.code,
             name: prod.name,
             unit: prod.unit,
+            categoryId: prod.categoryId || undefined,
             taxProfileId: prod.taxProfileId,
             taxRate: taxProfile ? Number(taxProfile.ratePercentage) : 0,
             isInclusiveTax: taxProfile ? !!taxProfile.isInclusive : false,
@@ -134,12 +220,20 @@ export async function pullCatalogDelta(): Promise<{ count: number; watermark: st
                   ? v.batches.map((b: any) => ({
                       id: b.id,
                       batchNumber: b.batchNumber,
+                      warehouseId: b.warehouseId,
                       costPrice: Number(b.costPrice),
                       sellingPrice: Number(b.sellingPrice),
                       quantityOnHand: Number(b.quantityOnHand),
                       manufacturingDate: b.manufacturingDate,
                       expiryDate: b.expiryDate,
                       receivedDate: b.receivedDate,
+                    }))
+                  : [],
+                stockBalances: Array.isArray(v.stockBalances)
+                  ? v.stockBalances.map((sb: any) => ({
+                      warehouseId: sb.warehouseId,
+                      quantityOnHand: Number(sb.quantityOnHand || 0),
+                      quantityAvailable: Number(sb.quantityAvailable || 0),
                     }))
                   : [],
               });
@@ -151,6 +245,7 @@ export async function pullCatalogDelta(): Promise<{ count: number; watermark: st
 
     if (res?.serverTimestamp && typeof window !== 'undefined') {
       localStorage.setItem('pos_catalog_watermark', res.serverTimestamp);
+      localStorage.setItem('pos_catalog_schema_version', POS_CATALOG_SCHEMA_VERSION);
     }
 
     return {

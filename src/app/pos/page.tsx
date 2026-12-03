@@ -22,10 +22,15 @@ import {
   KeyRound,
   FileText,
   CreditCard,
+  Search,
+  UserPlus,
+  UserCheck,
+  Phone,
+  AlertCircle,
 } from 'lucide-react';
 import { useAuthStore } from '../../lib/auth-store';
 import { usePosCartStore, CartLineItem } from '../../lib/pos-cart-store';
-import { posDb, CachedProduct, CachedVariant, CachedBatch, pullCatalogDelta, pushQueuedSync } from '../../lib/pos-db';
+import { posDb, CachedProduct, CachedVariant, CachedBatch, getVariantSellableStock, pullCatalogDelta, pushQueuedSync } from '../../lib/pos-db';
 import { apiClient } from '../../lib/api-client';
 import { TouchNumpad } from './components/TouchNumpad';
 import { HeldCartsModal, getStoredHeldCarts } from './components/HeldCartsModal';
@@ -75,7 +80,7 @@ function isDecimalUnit(unit?: string) {
   ].includes(u);
 }
 
-function CartQuantityControl({ item }: { item: CartLineItem }) {
+function CartQuantityControl({ item, maxStock }: { item: CartLineItem; maxStock: number }) {
   const cart = usePosCartStore();
   const [localQty, setLocalQty] = useState(String(item.quantity));
   const isDecimal = isDecimalUnit(item.product?.unit) || !Number.isInteger(item.quantity);
@@ -84,10 +89,14 @@ function CartQuantityControl({ item }: { item: CartLineItem }) {
     setLocalQty(String(item.quantity));
   }, [item.quantity]);
 
+  const clampQty = (q: number) => (maxStock > 0 ? Math.min(q, maxStock) : q);
+
   const commitQty = (valStr: string) => {
     const parsed = parseFloat(valStr);
     if (!isNaN(parsed) && parsed > 0) {
-      cart.updateQuantity(item.variant.id, parsed);
+      const clamped = clampQty(parsed);
+      cart.updateQuantity(item.variant.id, clamped);
+      setLocalQty(String(clamped));
     } else if (parsed <= 0) {
       cart.removeItem(item.variant.id);
     } else {
@@ -102,10 +111,15 @@ function CartQuantityControl({ item }: { item: CartLineItem }) {
     const next = Math.round((current + delta) * 1000) / 1000;
     if (next <= 0) {
       cart.removeItem(item.variant.id);
+    } else if (delta > 0 && next > maxStock) {
+      cart.updateQuantity(item.variant.id, maxStock);
+      setLocalQty(String(maxStock));
     } else {
       cart.updateQuantity(item.variant.id, next);
     }
   };
+
+  const isAtMax = maxStock > 0 && item.quantity >= maxStock;
 
   return (
     <div className="flex flex-col space-y-1.5 flex-1 min-w-0 pr-2">
@@ -131,7 +145,7 @@ function CartQuantityControl({ item }: { item: CartLineItem }) {
                 setLocalQty(val);
                 const p = parseFloat(val);
                 if (!isNaN(p) && p > 0) {
-                  cart.updateQuantity(item.variant.id, p);
+                  cart.updateQuantity(item.variant.id, clampQty(p));
                 }
               }
             }}
@@ -152,9 +166,10 @@ function CartQuantityControl({ item }: { item: CartLineItem }) {
 
         <button
           type="button"
+          disabled={isAtMax}
           onClick={() => handleStep(step)}
-          className="p-1 hover:bg-slate-800 text-slate-300 rounded transition"
-          title={`Add ${step} ${item.product?.unit || ''}`}
+          className="p-1 hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed text-slate-300 rounded transition"
+          title={isAtMax ? `Max available stock (${maxStock}) reached` : `Add ${step} ${item.product?.unit || ''}`}
         >
           <Plus className="w-3.5 h-3.5" />
         </button>
@@ -168,8 +183,9 @@ function CartQuantityControl({ item }: { item: CartLineItem }) {
             <button
               key={preset}
               type="button"
-              onClick={() => cart.updateQuantity(item.variant.id, preset)}
-              className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-750 transition"
+              disabled={maxStock > 0 && preset > maxStock}
+              onClick={() => cart.updateQuantity(item.variant.id, clampQty(preset))}
+              className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed text-emerald-300 border border-slate-750 transition"
               title={`Set quantity to ${preset} ${item.product?.unit || ''}`}
             >
               {preset}
@@ -259,6 +275,18 @@ export default function PosTerminalPage() {
 
   // On-screen touch keypad toggle in payment modal
   const [showNumpad, setShowNumpad] = useState(true);
+
+  // Customer Search & Quick Register states in POS Cart
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [customerResults, setCustomerResults] = useState<any[]>([]);
+  const [isSearchingCustomers, setIsSearchingCustomers] = useState(false);
+  const [customerSearchError, setCustomerSearchError] = useState<string | null>(null);
+  const [isQuickCustomerModalOpen, setIsQuickCustomerModalOpen] = useState(false);
+  const [quickCustName, setQuickCustName] = useState('');
+  const [quickCustPhone, setQuickCustPhone] = useState('');
+  const [quickCustEmail, setQuickCustEmail] = useState('');
+  const [quickCustError, setQuickCustError] = useState<string | null>(null);
+  const [isRegisteringCustomer, setIsRegisteringCustomer] = useState(false);
 
   const loadActiveSessionSummary = async (sessionId?: string) => {
     try {
@@ -389,17 +417,33 @@ export default function PosTerminalPage() {
 
     const loadCategories = async () => {
       try {
-        const catsRes = await apiClient<any[]>('/catalog/categories');
-        if (catsRes && Array.isArray(catsRes)) {
-          setCategories(catsRes);
+        const catsRes = await apiClient<any>('/catalog/categories');
+        const list = Array.isArray(catsRes) ? catsRes : catsRes?.items || [];
+        if (list.length > 0) {
+          setCategories(list.filter((c: any) => c.isActive !== false));
+          return;
         }
       } catch {
-        // Offline or categories empty
+        // Fallback to cached delta categories below
+      }
+      if (typeof window !== 'undefined') {
+        try {
+          const cached = JSON.parse(localStorage.getItem('pos_cached_categories') || '[]');
+          if (Array.isArray(cached) && cached.length > 0) {
+            setCategories(cached.filter((c: any) => c.isActive !== false));
+          }
+        } catch {
+          // ignore
+        }
       }
     };
 
-    loadCatalog();
-    loadCategories();
+    const initCatalog = async () => {
+      await loadCatalog();
+      await loadCategories();
+    };
+
+    initCatalog();
     loadActiveSessionSummary();
     setHeldCartsCount(getStoredHeldCarts().length);
 
@@ -434,6 +478,91 @@ export default function PosTerminalPage() {
     });
   }, [variants, products, searchQuery, selectedCategoryId]);
 
+  // Lookup customer by mobile number or name
+  const handleCustomerLookup = async (queryText: string) => {
+    setCustomerSearch(queryText);
+    setCustomerSearchError(null);
+    const trimmed = queryText.trim();
+    if (trimmed.length < 3) {
+      setCustomerResults([]);
+      return;
+    }
+
+    setIsSearchingCustomers(true);
+    try {
+      const q = new URLSearchParams({ search: trimmed, limit: '8' });
+      const res = await apiClient<any>(`/customers?${q.toString()}`);
+      const list = res?.items || (Array.isArray(res) ? res : []);
+      setCustomerResults(list);
+      // Auto-attach on exact 10-digit mobile match if single exact hit
+      if (/^\d{10}$/.test(trimmed)) {
+        const exact = list.find((c: any) => (c.phone || '').replace(/\D/g, '') === trimmed);
+        if (exact && list.length === 1) {
+          cart.setCustomer({
+            id: exact.id,
+            code: exact.code,
+            name: exact.name,
+            phone: exact.phone,
+            loyaltyPoints: Number(exact.loyaltyPoints || 0),
+          });
+          setCustomerSearch('');
+          setCustomerResults([]);
+        }
+      }
+    } catch (err: any) {
+      setCustomerSearchError(err.message || 'Customer search failed');
+    } finally {
+      setIsSearchingCustomers(false);
+    }
+  };
+
+  const handleQuickRegisterCustomer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanedPhone = quickCustPhone.trim();
+    if (!/^\d{10}$/.test(cleanedPhone)) {
+      setQuickCustError('Mobile phone number is required and must be exactly 10 digits (e.g. 0771234567).');
+      return;
+    }
+
+    setIsRegisteringCustomer(true);
+    setQuickCustError(null);
+    try {
+      const created = await apiClient<any>('/customers', {
+        method: 'POST',
+        body: {
+          name: quickCustName.trim(),
+          phone: cleanedPhone,
+          email: quickCustEmail.trim() || undefined,
+          creditLimit: 0,
+        },
+      });
+      cart.setCustomer({
+        id: created.id,
+        code: created.code,
+        name: created.name,
+        phone: created.phone,
+        loyaltyPoints: Number(created.loyaltyPoints || 0),
+      });
+      setIsQuickCustomerModalOpen(false);
+      setQuickCustName('');
+      setQuickCustPhone('');
+      setQuickCustEmail('');
+      setCustomerSearch('');
+      setCustomerResults([]);
+      setSyncFeedback({ text: `Customer "${created.name}" (${created.phone}) attached to cart.`, type: 'success' });
+      setTimeout(() => setSyncFeedback(null), 3500);
+    } catch (err: any) {
+      setQuickCustError(err.message || 'Failed to register customer');
+    } finally {
+      setIsRegisteringCustomer(false);
+    }
+  };
+
+  const showPosNotice = (text: string, type: 'success' | 'error' = 'error') => {
+    setSyncFeedback({ text, type });
+    setTimeout(() => setSyncFeedback(null), 4000);
+  };
+
   // Handle direct barcode scanner enter or quantity prefix (e.g. "1.5*SKU" or "0.5*BARCODE")
   const handleBarcodeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -458,6 +587,26 @@ export default function PosTerminalPage() {
     );
 
     if (match) {
+      const { availableQty, isOutOfStock, allExpired } = getVariantSellableStock(
+        match,
+        branch?.defaultWarehouseId,
+      );
+      if (allExpired) {
+        showPosNotice(`Cannot add "${match.sku}": All available stock batches have expired.`);
+        return;
+      }
+      if (isOutOfStock) {
+        showPosNotice(`Cannot add "${match.sku}": Out of stock.`);
+        return;
+      }
+      const inCartQty = cart.items
+        .filter((i) => i.variant.id === match.id)
+        .reduce((sum, i) => sum + i.quantity, 0);
+      if (inCartQty + qty > availableQty) {
+        showPosNotice(`Insufficient stock for "${match.sku}": Only ${availableQty} available.`);
+        return;
+      }
+
       const prod = products.find((p) => p.id === match.productId);
       if (prod) {
         cart.addItem(match, prod, qty);
@@ -467,17 +616,39 @@ export default function PosTerminalPage() {
   };
 
   const handleProductClick = (variant: CachedVariant, chosenBatch?: CachedBatch) => {
-    const batches = variant.batches || [];
-    if (batches.length > 0 && !chosenBatch) {
-      const now = new Date();
-      const nonExpired = batches.filter((b) => !b.expiryDate || new Date(b.expiryDate) >= now);
-      if (nonExpired.length === 0) {
-        alert(`Cannot sell "${variant.sku}": All batches have expired!`);
+    const { availableQty, isOutOfStock, allExpired, nonExpiredBatches } = getVariantSellableStock(
+      variant,
+      branch?.defaultWarehouseId,
+    );
+
+    if (allExpired) {
+      showPosNotice(`Cannot sell "${variant.sku}": All batches have expired!`);
+      return;
+    }
+    if (isOutOfStock) {
+      showPosNotice(`Cannot add "${variant.sku}": Out of stock!`);
+      return;
+    }
+
+    if (chosenBatch) {
+      const inBatchCart = cart.items
+        .filter((i) => i.variant.id === variant.id && i.batchId === chosenBatch.id)
+        .reduce((sum, i) => sum + i.quantity, 0);
+      if (inBatchCart + 1 > Number(chosenBatch.quantityOnHand || 0)) {
+        showPosNotice(`Batch #${chosenBatch.batchNumber} only has ${chosenBatch.quantityOnHand} in stock.`);
         return;
       }
-      // If multiple batches exist with differing selling prices, prompt cashier to pick
-      const uniquePrices = new Set(nonExpired.map((b) => b.sellingPrice));
-      if (nonExpired.length > 1 && uniquePrices.size > 1) {
+    } else {
+      const inCartQty = cart.items
+        .filter((i) => i.variant.id === variant.id)
+        .reduce((sum, i) => sum + i.quantity, 0);
+      if (inCartQty + 1 > availableQty) {
+        showPosNotice(`Cannot add more "${variant.sku}": Only ${availableQty} in stock.`);
+        return;
+      }
+
+      const uniquePrices = new Set(nonExpiredBatches.map((b) => b.sellingPrice));
+      if (nonExpiredBatches.length > 1 && uniquePrices.size > 1) {
         setSelectedVariantForBatch(variant);
         return;
       }
@@ -616,6 +787,15 @@ export default function PosTerminalPage() {
       }
       // Reload session summary if cash sale occurred
       loadActiveSessionSummary();
+      // Refresh local stock balances immediately
+      if (isOnline) {
+        pullCatalogDelta()
+          .then(async () => {
+            setProducts(await posDb.products.toArray());
+            setVariants(await posDb.variants.toArray());
+          })
+          .catch(() => {});
+      }
     } else {
       alert(`Checkout failed: ${res.error}`);
     }
@@ -817,10 +997,10 @@ export default function PosTerminalPage() {
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3">
             {filteredVariants.map((v) => {
               const prod = products.find((p) => p.id === v.productId);
-              const batches = v.batches || [];
               const now = new Date();
-              const nonExpiredBatches = batches.filter((b) => !b.expiryDate || new Date(b.expiryDate) >= now);
-              const allExpired = batches.length > 0 && nonExpiredBatches.length === 0;
+              const { availableQty, isOutOfStock, allExpired, nonExpiredBatches } =
+                getVariantSellableStock(v, branch?.defaultWarehouseId);
+              const isDisabled = allExpired || isOutOfStock;
 
               // Earliest batch for FEFO preview
               const fefoBatch = nonExpiredBatches[0];
@@ -833,22 +1013,26 @@ export default function PosTerminalPage() {
                 <div
                   key={v.id}
                   className={`bg-slate-900 border rounded-xl p-3 text-left transition flex flex-col justify-between group shadow-sm ${
-                    allExpired
-                      ? 'border-rose-900 opacity-65'
+                    isDisabled
+                      ? 'border-rose-900/70 opacity-60 cursor-not-allowed'
                       : 'border-slate-800 hover:border-emerald-500'
                   }`}
                 >
                   <button
                     type="button"
-                    disabled={allExpired}
+                    disabled={isDisabled}
                     onClick={() => handleProductClick(v)}
-                    className="w-full text-left"
+                    className={`w-full text-left ${isDisabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
                   >
                     <div className="flex items-center justify-between gap-1 mb-1">
                       <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider truncate">
                         {v.sku}
                       </span>
-                      {v.discountPercentage && v.discountPercentage > 0 ? (
+                      {isOutOfStock ? (
+                        <span className="text-[9px] font-bold bg-rose-950 text-rose-300 border border-rose-800 px-1.5 py-0.5 rounded uppercase">
+                          Out of Stock
+                        </span>
+                      ) : v.discountPercentage && v.discountPercentage > 0 ? (
                         <span className="text-[9px] font-bold bg-amber-950 text-amber-300 border border-amber-800 px-1 py-0.5 rounded">
                           {v.discountPercentage}% OFF
                         </span>
@@ -856,7 +1040,11 @@ export default function PosTerminalPage() {
                         <span className="text-[9px] font-bold bg-amber-950 text-amber-300 border border-amber-800 px-1 py-0.5 rounded">
                           -LKR {v.discountAmount}
                         </span>
-                      ) : null}
+                      ) : (
+                        <span className="text-[9px] font-mono text-slate-400 bg-slate-950 px-1.5 py-0.5 rounded border border-slate-800">
+                          {availableQty} left
+                        </span>
+                      )}
                     </div>
 
                     <div className="font-semibold text-slate-100 text-xs line-clamp-2 leading-snug group-hover:text-white">
@@ -868,6 +1056,11 @@ export default function PosTerminalPage() {
                       <div className="mt-2 text-[9px] font-bold text-rose-400 flex items-center space-x-1 bg-rose-950 border border-rose-800 px-1.5 py-0.5 rounded">
                         <AlertTriangle className="w-3 h-3 shrink-0" />
                         <span className="truncate">EXPIRED - DO NOT SELL</span>
+                      </div>
+                    ) : isOutOfStock ? (
+                      <div className="mt-2 text-[9px] font-bold text-rose-400 flex items-center space-x-1 bg-rose-950/70 border border-rose-800/80 px-1.5 py-0.5 rounded">
+                        <AlertCircle className="w-3 h-3 shrink-0" />
+                        <span className="truncate">OUT OF STOCK</span>
                       </div>
                     ) : fefoBatch ? (
                       <div className="mt-2 flex items-center gap-1 flex-wrap">
@@ -900,7 +1093,7 @@ export default function PosTerminalPage() {
                       </span>
                     </div>
 
-                    {nonExpiredBatches.length > 1 && (
+                    {!isDisabled && nonExpiredBatches.length > 1 && (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -950,6 +1143,135 @@ export default function PosTerminalPage() {
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Clear</span>
               </button>
+            </div>
+          )}
+        </div>
+
+        {/* Customer Attachment & Quick Registration Bar */}
+        <div className="px-4 py-2.5 bg-slate-950/70 border-b border-slate-800 relative">
+          {cart.customer ? (
+            <div className="flex items-center justify-between bg-emerald-950/50 border border-emerald-800/80 rounded-xl px-3 py-2">
+              <div className="flex items-center space-x-2.5 min-w-0">
+                <UserCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-white truncate">
+                    {cart.customer.name}
+                  </div>
+                  <div className="text-[10px] text-emerald-300 font-mono truncate">
+                    {cart.customer.phone || cart.customer.code} &bull; {cart.customer.loyaltyPoints || 0} pts
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => cart.setCustomer(null)}
+                className="text-slate-400 hover:text-rose-400 p-1 rounded-lg hover:bg-slate-800 transition shrink-0"
+                title="Remove customer (switch to Walk-in)"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <div className="flex items-center space-x-2">
+                <div className="relative flex-1">
+                  <Phone className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5" />
+                  <input
+                    type="text"
+                    value={customerSearch}
+                    onChange={(e) => handleCustomerLookup(e.target.value)}
+                    placeholder="Customer mobile # (077...) or name"
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-8 pr-7 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                  />
+                  {customerSearch && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomerSearch('');
+                        setCustomerResults([]);
+                      }}
+                      className="absolute right-2 top-2 text-slate-500 hover:text-white"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const digits = customerSearch.replace(/\D/g, '').slice(0, 10);
+                    setQuickCustPhone(digits);
+                    setQuickCustName(digits ? '' : customerSearch.trim());
+                    setQuickCustEmail('');
+                    setQuickCustError(null);
+                    setIsQuickCustomerModalOpen(true);
+                  }}
+                  className="px-2.5 py-1.5 bg-slate-800 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-slate-700 hover:border-emerald-500 rounded-xl text-[11px] font-semibold flex items-center space-x-1 transition shrink-0"
+                  title="Register new customer"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>New</span>
+                </button>
+              </div>
+
+              {isSearchingCustomers && (
+                <div className="text-[10px] text-slate-400 px-1">Searching customers...</div>
+              )}
+              {customerSearchError && (
+                <div className="text-[10px] text-rose-400 px-1">{customerSearchError}</div>
+              )}
+              {customerResults.length > 0 && (
+                <div className="bg-slate-900 border border-slate-700 rounded-xl max-h-40 overflow-y-auto divide-y divide-slate-800 shadow-xl">
+                  {customerResults.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        cart.setCustomer({
+                          id: c.id,
+                          code: c.code,
+                          name: c.name,
+                          phone: c.phone,
+                          loyaltyPoints: Number(c.loyaltyPoints || 0),
+                        });
+                        setCustomerSearch('');
+                        setCustomerResults([]);
+                      }}
+                      className="w-full px-3 py-2 text-left hover:bg-slate-800 flex items-center justify-between transition"
+                    >
+                      <div className="min-w-0 pr-2">
+                        <div className="text-xs font-semibold text-white truncate">{c.name}</div>
+                        <div className="text-[10px] text-slate-400 font-mono">
+                          {c.phone || 'No phone'} &bull; {c.code}
+                        </div>
+                      </div>
+                      <span className="text-[10px] font-bold text-emerald-400 shrink-0">
+                        Select
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {!isSearchingCustomers && customerSearch.trim().length >= 3 && customerResults.length === 0 && (
+                <div className="flex items-center justify-between px-2 py-1 text-[11px] text-slate-400 bg-slate-900/70 rounded-lg border border-slate-800">
+                  <span>No registered customer found.</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const digits = customerSearch.replace(/\D/g, '').slice(0, 10);
+                      setQuickCustPhone(digits);
+                      setQuickCustName(digits ? '' : customerSearch.trim());
+                      setQuickCustEmail('');
+                      setQuickCustError(null);
+                      setIsQuickCustomerModalOpen(true);
+                    }}
+                    className="text-emerald-400 hover:text-emerald-300 font-bold"
+                  >
+                    + Register Now
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1015,7 +1337,10 @@ export default function PosTerminalPage() {
 
                 {/* Decimal Quantity Controls & Line Discount / Remove Actions */}
                 <div className="flex items-center justify-between pt-1">
-                  <CartQuantityControl item={item} />
+                  <CartQuantityControl
+                    item={item}
+                    maxStock={getVariantSellableStock(item.variant, branch?.defaultWarehouseId).availableQty}
+                  />
 
                   <div className="flex items-center space-x-1 shrink-0 self-start mt-0.5">
                     <button
@@ -2064,6 +2389,99 @@ export default function PosTerminalPage() {
         onClose={() => setIsCustomerReturnModalOpen(false)}
         onApplyVoucherToCart={handleApplyVoucherDirectly}
       />
+
+      {/* QUICK REGISTER CUSTOMER MODAL */}
+      {isQuickCustomerModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center space-x-2">
+                <UserPlus className="w-5 h-5 text-emerald-400" />
+                <h3 className="text-base font-bold text-white">Quick Register Customer</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsQuickCustomerModalOpen(false)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleQuickRegisterCustomer} className="space-y-4">
+              {quickCustError && (
+                <div className="p-3 bg-rose-950 border border-rose-800 rounded-xl text-xs text-rose-200 flex items-center space-x-2">
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span>{quickCustError}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Customer Full Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={quickCustName}
+                  onChange={(e) => setQuickCustName(e.target.value)}
+                  placeholder="Kasun Perera"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                  autoFocus
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Mobile Phone Number (10 digits) *
+                </label>
+                <input
+                  type="tel"
+                  required
+                  inputMode="numeric"
+                  maxLength={10}
+                  pattern="\d{10}"
+                  title="Enter 10 digits (e.g. 0771234567)"
+                  value={quickCustPhone}
+                  onChange={(e) => setQuickCustPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                  placeholder="0771234567"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Email Address (Optional)
+                </label>
+                <input
+                  type="email"
+                  value={quickCustEmail}
+                  onChange={(e) => setQuickCustEmail(e.target.value)}
+                  placeholder="kasun@example.com"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div className="flex justify-end space-x-3 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsQuickCustomerModalOpen(false)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-400 hover:text-white"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isRegisteringCustomer}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition"
+                >
+                  {isRegisteringCustomer ? 'Registering...' : 'Register & Attach'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

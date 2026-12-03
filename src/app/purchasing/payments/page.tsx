@@ -54,6 +54,8 @@ export default function SupplierPaymentsPage() {
   // Modals State
   const [isRecordPaymentModalOpen, setIsRecordPaymentModalOpen] = useState(false);
   const [isSubmittingAction, setIsSubmittingAction] = useState(false);
+  const [paymentModalError, setPaymentModalError] = useState<string | null>(null);
+  const [pendingVerifyCount, setPendingVerifyCount] = useState(0);
 
   // Cheque Action Modals State
   const [depositModalCheque, setDepositModalCheque] = useState<any | null>(null);
@@ -134,7 +136,10 @@ export default function SupplierPaymentsPage() {
       setChequeAlerts(alertsRes);
       setSuppliers(supRes?.items || []);
 
-      if (supRes?.items?.length > 0 && !newPayment.supplierId) {
+      const hasUrlSup =
+        typeof window !== 'undefined' &&
+        Boolean(new URLSearchParams(window.location.search).get('supplierId'));
+      if (!hasUrlSup && supRes?.items?.length > 0 && !newPayment.supplierId) {
         handleSelectSupplierForPayment(supRes.items[0].id);
       }
     } catch (err: any) {
@@ -167,69 +172,189 @@ export default function SupplierPaymentsPage() {
         setActiveTab(tabParam);
       }
       const supId = params.get('supplierId');
+      const invId = params.get('invoiceId') || undefined;
       if (supId) {
-        handleSelectSupplierForPayment(supId);
+        handleSelectSupplierForPayment(supId, invId);
         setIsRecordPaymentModalOpen(true);
       }
     }
   }, [suppliers]);
 
-  // When supplier selected for payment, load their unpaid invoices
-  const handleSelectSupplierForPayment = async (supplierId: string) => {
-    setNewPayment((prev) => ({ ...prev, supplierId }));
+  // When supplier selected for payment, load their unpaid verified / partially paid invoices
+  const handleSelectSupplierForPayment = async (supplierId: string, preselectInvoiceId?: string) => {
+    setPaymentModalError(null);
+    const s = suppliers.find((item) => item.id === supplierId);
+    setNewPayment((prev) => ({
+      ...prev,
+      supplierId,
+      allocations: [],
+      amount: preselectInvoiceId ? prev.amount : 0,
+      bankName: s?.bankName || prev.bankName,
+      bankAccountNumber: s?.bankAccountNumber || prev.bankAccountNumber,
+      chequeDetails: {
+        ...prev.chequeDetails,
+        payeeName: s?.name || prev.chequeDetails.payeeName,
+        bankName: s?.bankName || prev.chequeDetails.bankName,
+      },
+    }));
+
+    if (!supplierId) {
+      setSupplierInvoices([]);
+      setPendingVerifyCount(0);
+      return;
+    }
+
     try {
       const invRes = await apiClient<any>(
-        `/purchasing/invoices?supplierId=${supplierId}&status=VERIFIED&status=PARTIALLY_PAID`,
+        `/purchasing/invoices?supplierId=${encodeURIComponent(supplierId)}&limit=100`,
       );
-      const unpaidInvoices = invRes?.items || [];
-      setSupplierInvoices(unpaidInvoices);
+      const allInvoices: any[] = invRes?.items || (Array.isArray(invRes) ? invRes : []);
+      const unverified = allInvoices.filter((inv) => inv.status === 'PENDING_VERIFICATION');
+      setPendingVerifyCount(unverified.length);
 
-      const s = suppliers.find((item) => item.id === supplierId);
-      if (s) {
-        setNewPayment((prev) => ({
-          ...prev,
-          bankName: s.bankName || prev.bankName,
-          bankAccountNumber: s.bankAccountNumber || prev.bankAccountNumber,
-          chequeDetails: {
-            ...prev.chequeDetails,
-            payeeName: s.name,
-            bankName: s.bankName || '',
-          },
-        }));
+      const payableInvoices = allInvoices.filter(
+        (inv) =>
+          Number(inv.balanceAmount) > 0 &&
+          inv.status !== 'PENDING_VERIFICATION' &&
+          inv.status !== 'VOIDED' &&
+          inv.status !== 'FULLY_PAID',
+      );
+      setSupplierInvoices(payableInvoices);
+
+      if (preselectInvoiceId) {
+        const target = payableInvoices.find((inv) => inv.id === preselectInvoiceId);
+        if (target) {
+          const bal = Number(target.balanceAmount || 0);
+          setNewPayment((prev) => ({
+            ...prev,
+            amount: bal,
+            allocations: [{ invoiceId: target.id, allocatedAmount: bal }],
+          }));
+        }
       }
     } catch {
       setSupplierInvoices([]);
+      setPendingVerifyCount(0);
     }
   };
 
-  // Handle invoice allocation input
-  const handleAllocationChange = (invoiceId: string, amount: number) => {
-    const existing = newPayment.allocations.filter((a) => a.invoiceId !== invoiceId);
-    if (amount > 0) {
-      existing.push({ invoiceId, allocatedAmount: amount });
+  // Handle invoice allocation input (supports partial or full invoice settlement)
+  const handleAllocationChange = (invoiceId: string, rawAmount: number, syncTotalAmount = false) => {
+    const targetInv = supplierInvoices.find((i) => i.id === invoiceId);
+    const maxBal = targetInv ? Number(targetInv.balanceAmount || 0) : rawAmount;
+    const clamped = Math.max(0, Math.min(Math.round((Number(rawAmount) || 0) * 100) / 100, maxBal));
+
+    const nextAllocations = newPayment.allocations.filter((a) => a.invoiceId !== invoiceId);
+    if (clamped > 0) {
+      nextAllocations.push({ invoiceId, allocatedAmount: clamped });
     }
-    setNewPayment({ ...newPayment, allocations: existing });
+
+    const allocatedSum = Math.round(
+      nextAllocations.reduce((sum, a) => sum + Number(a.allocatedAmount || 0), 0) * 100,
+    ) / 100;
+
+    setNewPayment((prev) => ({
+      ...prev,
+      allocations: nextAllocations,
+      ...(syncTotalAmount || Number(prev.amount || 0) < allocatedSum ? { amount: allocatedSum } : {}),
+    }));
+  };
+
+  const resetPaymentForm = () => {
+    setPaymentModalError(null);
+    setNewPayment((prev) => ({
+      ...prev,
+      paymentDate: new Date().toISOString().split('T')[0],
+      paymentMethod: 'BANK_TRANSFER',
+      amount: 0,
+      referenceNumber: '',
+      notes: '',
+      allocations: [],
+      chequeDetails: {
+        chequeNumber: '',
+        bankName: prev.bankName || '',
+        branchName: '',
+        chequeDate: new Date().toISOString().split('T')[0],
+        maturityDate: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+        payeeName: suppliers.find((s) => s.id === prev.supplierId)?.name || '',
+      },
+    }));
   };
 
   // Submit Payment
   const handleRecordPayment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (newPayment.amount <= 0) {
-      setErrorMsg('Payment amount must be greater than zero.');
+    setPaymentModalError(null);
+
+    if (!newPayment.supplierId) {
+      setPaymentModalError('Please select a supplier.');
       return;
+    }
+
+    const totalPaymentAmt = Math.round(Number(newPayment.amount || 0) * 100) / 100;
+    if (totalPaymentAmt <= 0) {
+      setPaymentModalError('Total payment amount must be greater than zero.');
+      return;
+    }
+
+    const cleanAllocations = (newPayment.allocations || [])
+      .filter((a) => Number(a.allocatedAmount) > 0)
+      .map((a) => ({
+        invoiceId: a.invoiceId,
+        allocatedAmount: Math.round(Number(a.allocatedAmount) * 100) / 100,
+      }));
+
+    const allocatedSum = Math.round(
+      cleanAllocations.reduce((sum, a) => sum + a.allocatedAmount, 0) * 100,
+    ) / 100;
+
+    if (allocatedSum > totalPaymentAmt + 0.01) {
+      setPaymentModalError(
+        `Allocated total (LKR ${allocatedSum.toFixed(2)}) cannot exceed Total Amount Paid (LKR ${totalPaymentAmt.toFixed(2)}).`,
+      );
+      return;
+    }
+
+    const payload: Record<string, any> = {
+      supplierId: newPayment.supplierId,
+      paymentDate: newPayment.paymentDate || undefined,
+      paymentMethod: newPayment.paymentMethod,
+      amount: totalPaymentAmt,
+      referenceNumber: newPayment.referenceNumber.trim() || undefined,
+      bankName: newPayment.bankName.trim() || undefined,
+      bankAccountNumber: newPayment.bankAccountNumber.trim() || undefined,
+      notes: newPayment.notes.trim() || undefined,
+      ...(cleanAllocations.length > 0 ? { allocations: cleanAllocations } : {}),
+    };
+
+    if (newPayment.paymentMethod === 'CHEQUE') {
+      const chq = newPayment.chequeDetails;
+      if (!chq.chequeNumber.trim() || !chq.payeeName.trim() || !chq.maturityDate) {
+        setPaymentModalError('Cheque Number, Payee Name, and Maturity Date are required for cheque payments.');
+        return;
+      }
+      payload.chequeDetails = {
+        chequeNumber: chq.chequeNumber.trim(),
+        bankName: (chq.bankName || newPayment.bankName || '').trim() || 'Commercial Bank',
+        branchName: chq.branchName.trim() || undefined,
+        chequeDate: chq.chequeDate || newPayment.paymentDate || new Date().toISOString().split('T')[0],
+        maturityDate: chq.maturityDate,
+        payeeName: chq.payeeName.trim(),
+      };
     }
 
     try {
       setIsSubmittingAction(true);
       await apiClient('/purchasing/payments', {
         method: 'POST',
-        body: newPayment,
+        body: payload,
       });
-      setSuccessMsg('Supplier payment recorded successfully!');
+      setSuccessMsg('Supplier payment processed and recorded successfully!');
       setIsRecordPaymentModalOpen(false);
+      resetPaymentForm();
       loadData();
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to record payment');
+      setPaymentModalError(err.message || 'Failed to record supplier payment');
     } finally {
       setIsSubmittingAction(false);
     }
@@ -353,11 +478,14 @@ export default function SupplierPaymentsPage() {
         </div>
 
         <button
-          onClick={() => setIsRecordPaymentModalOpen(true)}
+          onClick={() => {
+            resetPaymentForm();
+            setIsRecordPaymentModalOpen(true);
+          }}
           className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-emerald-600 rounded-xl hover:bg-emerald-500 transition font-bold"
         >
           <Plus className="w-4 h-4" />
-          Record Supplier Payment
+          Add / Process Supplier Payment
         </button>
       </div>
 
@@ -820,17 +948,33 @@ export default function SupplierPaymentsPage() {
 
       {/* Record Payment Modal */}
       {isRecordPaymentModalOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl max-w-4xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto text-slate-100">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <h3 className="text-lg font-bold text-white flex items-center gap-2">
                 <CreditCard className="w-5 h-5 text-emerald-400" />
-                Record Supplier Payment
+                Add / Process Supplier Payment
               </h3>
               <button onClick={() => setIsRecordPaymentModalOpen(false)} className="text-slate-400 hover:text-white transition">
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            {paymentModalError && (
+              <div className="p-3 bg-rose-950 border border-rose-800 rounded-xl text-xs text-rose-200 flex items-center justify-between">
+                <span className="flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span>{paymentModalError}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPaymentModalError(null)}
+                  className="text-rose-400 hover:text-white"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
 
             <form onSubmit={handleRecordPayment} className="space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -869,10 +1013,12 @@ export default function SupplierPaymentsPage() {
                   <label className="block text-slate-300 font-medium mb-1">Total Amount Paid (LKR) *</label>
                   <input
                     type="number"
-                    min="1"
+                    min="0.01"
+                    step="0.01"
                     required
-                    value={newPayment.amount}
+                    value={newPayment.amount || ''}
                     onChange={(e) => setNewPayment({ ...newPayment, amount: Number(e.target.value) })}
+                    placeholder="0.00"
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-sm font-bold text-emerald-400 focus:outline-none focus:border-emerald-500"
                   />
                 </div>
@@ -967,12 +1113,33 @@ export default function SupplierPaymentsPage() {
 
               {/* Invoice Allocations Table */}
               <div className="border border-slate-800 rounded-xl p-4 bg-slate-950 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold uppercase text-slate-300">Allocate To Outstanding Invoices</h4>
-                  <span className="text-slate-400 text-[11px]">
-                    Remaining surplus will be saved as supplier advance
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-bold uppercase text-slate-300">
+                      Allocate To Outstanding Invoices (Partial or Full)
+                    </h4>
+                    <span className="text-slate-400 text-[11px]">
+                      Enter any partial amount per invoice. Remaining surplus is saved as supplier advance.
+                    </span>
+                  </div>
+                  <div className="text-[11px] font-mono bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-lg">
+                    Allocated:{' '}
+                    <strong className="text-emerald-400">
+                      LKR {newPayment.allocations.reduce((s, a) => s + Number(a.allocatedAmount || 0), 0).toLocaleString()}
+                    </strong>
+                    {' • '}
+                    Advance:{' '}
+                    <strong className="text-teal-300">
+                      LKR {Math.max(0, Number(newPayment.amount || 0) - newPayment.allocations.reduce((s, a) => s + Number(a.allocatedAmount || 0), 0)).toLocaleString()}
+                    </strong>
+                  </div>
                 </div>
+
+                {pendingVerifyCount > 0 && (
+                  <div className="p-2.5 bg-amber-950/60 border border-amber-800/80 rounded-lg text-[11px] text-amber-200">
+                    Note: This supplier also has {pendingVerifyCount} invoice(s) in <strong>PENDING_VERIFICATION</strong>. Verify bills in Supplier Invoices before allocating payments to them.
+                  </div>
+                )}
 
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
@@ -982,39 +1149,73 @@ export default function SupplierPaymentsPage() {
                         <th className="pb-2">Due Date</th>
                         <th className="pb-2 text-right">Invoice Total</th>
                         <th className="pb-2 text-right">Balance Due</th>
-                        <th className="pb-2 text-right w-36">Allocate (LKR)</th>
+                        <th className="pb-2 text-right w-56">Partial / Full Allocate (LKR)</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800">
                       {supplierInvoices.length === 0 ? (
                         <tr>
                           <td colSpan={5} className="py-4 text-center text-slate-500">
-                            No unpaid invoices for this supplier. Full amount will be recorded as advance.
+                            No verified unpaid invoices for this supplier. Full amount will be recorded as advance.
                           </td>
                         </tr>
                       ) : (
-                        supplierInvoices.map((inv) => (
-                          <tr key={inv.id} className="hover:bg-slate-900 transition">
-                            <td className="py-2 font-bold text-emerald-400">{inv.invoiceNumber}</td>
-                            <td className="py-2 text-slate-400">
-                              {new Date(inv.dueDate).toLocaleDateString()}
-                            </td>
-                            <td className="py-2 text-right text-slate-200">LKR {Number(inv.totalAmount).toLocaleString()}</td>
-                            <td className="py-2 text-right font-bold text-amber-400">
-                              LKR {Number(inv.balanceAmount).toLocaleString()}
-                            </td>
-                            <td className="py-2 text-right">
-                              <input
-                                type="number"
-                                min="0"
-                                max={Number(inv.balanceAmount)}
-                                placeholder="0.00"
-                                onChange={(e) => handleAllocationChange(inv.id, Number(e.target.value))}
-                                className="w-28 text-right bg-slate-950 border border-slate-800 text-white rounded p-1 font-semibold focus:outline-none focus:border-emerald-500"
-                              />
-                            </td>
-                          </tr>
-                        ))
+                        supplierInvoices.map((inv) => {
+                          const bal = Number(inv.balanceAmount || 0);
+                          const currentAlloc =
+                            newPayment.allocations.find((a) => a.invoiceId === inv.id)?.allocatedAmount || 0;
+                          return (
+                            <tr key={inv.id} className="hover:bg-slate-900 transition">
+                              <td className="py-2">
+                                <div className="font-bold text-emerald-400">{inv.invoiceNumber}</div>
+                                <span className="text-[10px] text-slate-400">{inv.status}</span>
+                              </td>
+                              <td className="py-2 text-slate-400">
+                                {inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : '—'}
+                              </td>
+                              <td className="py-2 text-right text-slate-200">
+                                LKR {Number(inv.totalAmount).toLocaleString()}
+                              </td>
+                              <td className="py-2 text-right font-bold text-amber-400">
+                                LKR {bal.toLocaleString()}
+                              </td>
+                              <td className="py-2 text-right">
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleAllocationChange(inv.id, Math.round(bal * 50) / 100, true)
+                                    }
+                                    className="px-1.5 py-1 text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 rounded"
+                                    title="Pay 50% partial"
+                                  >
+                                    50%
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleAllocationChange(inv.id, bal, true)}
+                                    className="px-1.5 py-1 text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 rounded"
+                                    title="Pay full remaining balance"
+                                  >
+                                    Full
+                                  </button>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    max={bal}
+                                    placeholder="0.00"
+                                    value={currentAlloc || ''}
+                                    onChange={(e) =>
+                                      handleAllocationChange(inv.id, Number(e.target.value), true)
+                                    }
+                                    className="w-24 text-right bg-slate-950 border border-slate-800 text-white rounded p-1 font-semibold focus:outline-none focus:border-emerald-500"
+                                  />
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
                       )}
                     </tbody>
                   </table>
@@ -1031,9 +1232,11 @@ export default function SupplierPaymentsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-medium transition shadow-sm shadow-emerald-600/20"
+                  disabled={isSubmittingAction}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-lg font-medium transition shadow-sm shadow-emerald-600/20 inline-flex items-center gap-1.5"
                 >
-                  Record Payment
+                  {isSubmittingAction && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{isSubmittingAction ? 'Processing...' : 'Process & Record Payment'}</span>
                 </button>
               </div>
             </form>
