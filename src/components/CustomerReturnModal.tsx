@@ -84,6 +84,7 @@ interface CustomerReturnModalProps {
   isOpen: boolean;
   onClose: () => void;
   preloadedSaleId?: string;
+  exchangeExpiryHours?: number;
   onReturnProcessed?: (result: any) => void;
   onApplyVoucherToCart?: (voucherCode: string, creditAmount: number) => void;
 }
@@ -92,9 +93,11 @@ export function CustomerReturnModal({
   isOpen,
   onClose,
   preloadedSaleId,
+  exchangeExpiryHours,
   onReturnProcessed,
   onApplyVoucherToCart,
 }: CustomerReturnModalProps) {
+  const [configuredExpiryHours, setConfiguredExpiryHours] = useState<number>(exchangeExpiryHours ?? 24);
   const [searchInvoice, setSearchInvoice] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -112,6 +115,21 @@ export function CustomerReturnModal({
   const [copiedCode, setCopiedCode] = useState(false);
 
   const { printReturnReceipt } = useHardwareStore();
+
+  useEffect(() => {
+    if (exchangeExpiryHours && exchangeExpiryHours > 0) {
+      setConfiguredExpiryHours(exchangeExpiryHours);
+      return;
+    }
+    if (!isOpen) return;
+    apiClient<any>('/merchant/settings')
+      .then((res) => {
+        if (res?.exchangeVoucherExpiryHours) {
+          setConfiguredExpiryHours(Number(res.exchangeVoucherExpiryHours));
+        }
+      })
+      .catch(() => {});
+  }, [isOpen, exchangeExpiryHours]);
 
   // Load sale if preloadedSaleId is provided
   useEffect(() => {
@@ -235,7 +253,7 @@ export function CustomerReturnModal({
         warehouseId: sale.warehouse?.id,
         refundMethod,
         transferReference: refundMethod === 'ONLINE_TRANSFER' ? transferReference.trim() : undefined,
-        voucherExpiresInHours: 24, // 24 hours validity
+        voucherExpiresInHours: configuredExpiryHours,
         reason: returnReason.trim() || undefined,
         items: selectedItems.map((item) => ({
           saleItemId: item.saleItemId,
@@ -298,7 +316,7 @@ export function CustomerReturnModal({
               <p className="text-[11px] text-slate-400">
                 {completedReceipt
                   ? 'Return confirmed. Print receipt or copy exchange credit voucher code.'
-                  : 'Process refunds via Cash, Online Transfer, or 24-Hour Item Exchange Voucher'}
+                  : `Process refunds via Cash, Online Transfer, or ${configuredExpiryHours}-Hour Item Exchange Voucher`}
               </p>
             </div>
           </div>
@@ -353,11 +371,11 @@ export function CustomerReturnModal({
                     <div>
                       <div className="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-bold uppercase tracking-wider border border-amber-500/30">
                         <Clock className="w-3 h-3" />
-                        <span>Valid for 24 Hours Only</span>
+                        <span>Valid for {configuredExpiryHours} Hours Only</span>
                       </div>
                       <h4 className="text-lg font-black text-white mt-1">Item to Item Exchange Credit</h4>
                       <p className="text-xs text-slate-300">
-                        Customer can reduce this credit amount on their next purchase within 24 hours.
+                        Customer can reduce this credit amount on their next purchase within {configuredExpiryHours} hours.
                       </p>
                     </div>
                     <div className="text-right">
@@ -420,7 +438,7 @@ export function CustomerReturnModal({
                       <strong className="text-white">
                         {completedReceipt.voucherExpiresAt
                           ? new Date(completedReceipt.voucherExpiresAt).toLocaleString()
-                          : 'In 24 Hours'}
+                          : `In ${configuredExpiryHours} Hours`}
                       </strong>
                     </span>
                   </div>
@@ -508,7 +526,7 @@ export function CustomerReturnModal({
                       <span>Method:</span>
                       <span className="font-bold">
                         {completedReceipt.refundMethod === 'ITEM_TO_ITEM'
-                          ? 'Item-to-Item (24h Credit)'
+                          ? `Item-to-Item (${configuredExpiryHours}h Credit)`
                           : completedReceipt.refundMethod === 'ONLINE_TRANSFER'
                           ? `Online Transfer (${completedReceipt.transferReference || 'Ref N/A'})`
                           : 'Cash Refund'}
@@ -519,7 +537,7 @@ export function CustomerReturnModal({
                   {/* Voucher Section on Thermal Paper */}
                   {completedReceipt.voucherCode && (
                     <div className="border-t-2 border-black border-dashed pt-2 text-center space-y-1">
-                      <div className="font-bold text-[10px] uppercase">*** 24-HOUR EXCHANGE CODE ***</div>
+                      <div className="font-bold text-[10px] uppercase">*** {configuredExpiryHours}-HOUR EXCHANGE CODE ***</div>
                       <div className="text-sm font-black tracking-wider bg-slate-100 py-1 border border-slate-300">
                         {completedReceipt.voucherCode}
                       </div>
@@ -530,7 +548,7 @@ export function CustomerReturnModal({
                         VALID UNTIL: {new Date(completedReceipt.voucherExpiresAt).toLocaleString()}
                       </div>
                       <div className="text-[8px] text-slate-700">
-                        Present this barcode or voucher at checkout to reduce from your next purchase within 24 hours.
+                        Present this barcode or voucher at checkout to reduce from your next purchase within {configuredExpiryHours} hours.
                       </div>
                     </div>
                   )}
@@ -742,13 +760,13 @@ export function CustomerReturnModal({
                             <Tag className="w-4 h-4" />
                           </div>
                           <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                            24 Hours
+                            {configuredExpiryHours} Hours
                           </span>
                         </div>
                         <div>
                           <div className="font-bold text-sm text-white">Item to Item</div>
                           <div className="text-[11px] text-slate-400 mt-0.5">
-                            Customer reduces amount from next purchase within 24 hours
+                            Customer reduces amount from next purchase within {configuredExpiryHours} hours
                           </div>
                         </div>
                       </button>

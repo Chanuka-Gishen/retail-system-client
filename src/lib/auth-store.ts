@@ -8,6 +8,7 @@ export interface UserProfile {
   role: string;
   isOwner?: boolean;
   merchantId: string;
+  permissions?: string[];
 }
 
 export function isMerchantOwnerOrSuperAdmin(user: UserProfile | null | undefined): boolean {
@@ -17,6 +18,80 @@ export function isMerchantOwnerOrSuperAdmin(user: UserProfile | null | undefined
     user.role === 'SUPER_ADMIN' ||
     Boolean(user.isOwner)
   );
+}
+
+export function hasAnyPermission(
+  user: UserProfile | null | undefined,
+  required?: string[],
+  ownerOnly?: boolean,
+): boolean {
+  if (!user) return false;
+  if (isMerchantOwnerOrSuperAdmin(user)) return true;
+  if (ownerOnly) return false;
+  if (!required || required.length === 0) return true;
+
+  const perms = user.permissions || [];
+  if (perms.includes('*')) return true;
+
+  const permSet = new Set(perms);
+  return required.some((req) => {
+    if (permSet.has(req)) return true;
+    const [mod] = req.split('.');
+    if (mod && permSet.has(`${mod}.manage`)) return true;
+    if (req === 'catalog.product.view' && (permSet.has('catalog.product.manage') || permSet.has('catalog.pricing.manage'))) return true;
+    if (req === 'customer.view' && (permSet.has('customer.create') || permSet.has('customer.manage'))) return true;
+    if (req === 'accounting.view' && (permSet.has('accounting.journal.manage') || permSet.has('accounting.reports.view') || permSet.has('accounting.coa.manage'))) return true;
+    if (req === 'merchant.settings.view' && permSet.has('merchant.settings.edit')) return true;
+    return false;
+  });
+}
+
+export interface RouteAccessRule {
+  prefix: string;
+  permissions?: string[];
+  ownerOnly?: boolean;
+}
+
+export const ROUTE_ACCESS_RULES: RouteAccessRule[] = [
+  { prefix: '/pos', permissions: ['pos.sale.create', 'pos.session.open', 'pos.session.close', 'pos.return.process'] },
+  { prefix: '/invoices', permissions: ['pos.sale.view', 'pos.sale.create', 'pos.return.process'] },
+  { prefix: '/returns', permissions: ['pos.return.process', 'pos.sale.view'] },
+  { prefix: '/reports', permissions: ['pos.sale.view', 'reports.branch.view', 'sales.reports.view', 'accounting.reports.view', 'purchasing.reports.view'] },
+  { prefix: '/dashboard', permissions: [] },
+  { prefix: '/catalog', permissions: ['catalog.product.view', 'catalog.product.manage', 'catalog.pricing.manage'] },
+  { prefix: '/inventory/transfers', permissions: ['inventory.transfer.create', 'inventory.transfer.receive', 'inventory.balance.view'] },
+  { prefix: '/inventory/stocktake', permissions: ['inventory.balance.view', 'inventory.movement.view', 'inventory.adjustment.create'] },
+  { prefix: '/inventory/labels', permissions: ['catalog.product.view', 'catalog.product.manage', 'inventory.balance.view'] },
+  { prefix: '/inventory', permissions: ['inventory.balance.view', 'inventory.movement.view', 'inventory.adjustment.create'] },
+  { prefix: '/suppliers', permissions: ['purchasing.supplier.manage', 'purchasing.order.manage', 'purchasing.grn.create', 'purchasing.invoice.manage', 'purchasing.payments.manage'] },
+  { prefix: '/purchasing/orders', permissions: ['purchasing.order.manage'] },
+  { prefix: '/purchasing/grn', permissions: ['purchasing.grn.create'] },
+  { prefix: '/purchasing/invoices', permissions: ['purchasing.invoice.manage', 'purchasing.payments.manage'] },
+  { prefix: '/purchasing/returns', permissions: ['purchasing.order.manage', 'purchasing.grn.create', 'purchasing.invoice.manage'] },
+  { prefix: '/purchasing/payments', permissions: ['purchasing.payments.manage'] },
+  { prefix: '/purchasing/reports', permissions: ['purchasing.reports.view', 'purchasing.invoice.manage', 'purchasing.order.manage'] },
+  { prefix: '/customers', permissions: ['customer.view', 'customer.create', 'customer.manage'] },
+  { prefix: '/accounting', permissions: ['accounting.view', 'accounting.journal.manage', 'accounting.reports.view'] },
+  { prefix: '/staff', permissions: ['merchant.users.manage', 'merchant.roles.manage'] },
+  { prefix: '/locations', ownerOnly: true },
+  { prefix: '/settings', ownerOnly: true },
+  { prefix: '/billing', ownerOnly: true },
+];
+
+export function canAccessPath(user: UserProfile | null | undefined, pathname: string): boolean {
+  if (!user) return false;
+  if (isMerchantOwnerOrSuperAdmin(user)) return true;
+  if (pathname === '/' || pathname === '/login') return true;
+  const matched = ROUTE_ACCESS_RULES.find(
+    (r) => pathname === r.prefix || pathname.startsWith(r.prefix + '/'),
+  );
+  if (!matched) return true;
+  return hasAnyPermission(user, matched.permissions, matched.ownerOnly);
+}
+
+export function getFirstAllowedPath(user: UserProfile | null | undefined): string {
+  const candidates = ['/pos', '/dashboard', '/catalog', '/inventory', '/purchasing/orders', '/accounting', '/customers'];
+  return candidates.find((p) => canAccessPath(user, p)) || '/dashboard';
 }
 
 export interface BranchInfo {
@@ -58,6 +133,7 @@ interface AuthState {
   cashSessionId: string | null;
   isAuthenticated: boolean;
   setAuth: (token: string, user: UserProfile, refreshToken?: string) => void;
+  setUser: (user: UserProfile) => void;
   setTokens: (token: string, refreshToken?: string) => void;
   setBranch: (branch: BranchInfo) => void;
   setTerminal: (terminalId: string | null) => void;
@@ -99,6 +175,13 @@ export const useAuthStore = create<AuthState>((set) => ({
       user,
       isAuthenticated: true,
     });
+  },
+
+  setUser: (user) => {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('retail_user', JSON.stringify(user));
+    }
+    set({ user });
   },
 
   setTokens: (token, refreshToken) => {

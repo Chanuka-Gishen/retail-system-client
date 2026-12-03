@@ -23,7 +23,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { apiClient } from '../../lib/api-client';
-import { useAuthStore } from '../../lib/auth-store';
+import { useAuthStore, canAccessPath } from '../../lib/auth-store';
 
 interface ChequeItem {
   id: string;
@@ -65,7 +65,7 @@ interface ChequePendingSummary {
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { branch, isAuthenticated } = useAuthStore();
+  const { user, branch, isAuthenticated } = useAuthStore();
   const [salesStats, setSalesStats] = useState({ totalSales: 0, todayRevenue: 0 });
   const [customerCount, setCustomerCount] = useState(0);
 
@@ -84,8 +84,8 @@ export default function DashboardPage() {
     try {
       setIsChequesLoading(true);
       const [salesRes, customersRes, chequesRes] = await Promise.all([
-        apiClient<any>('/pos/sales?limit=5'),
-        apiClient<any>('/customers?limit=1'),
+        apiClient<any>('/pos/sales?limit=5').catch(() => null),
+        apiClient<any>('/customers?limit=1').catch(() => null),
         apiClient<ChequePendingSummary>('/purchasing/cheques/pending-summary').catch(() => null),
       ]);
 
@@ -226,14 +226,16 @@ export default function DashboardPage() {
             Branch: <span className="text-blue-400 font-semibold">{branch?.name || 'Main Flagship'}</span>
           </p>
         </div>
-        <Link
-          href="/pos"
-          className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-5 rounded-xl flex items-center space-x-2 transition text-sm"
-        >
-          <ShoppingBag className="w-4 h-4" />
-          <span>Launch POS Register</span>
-          <ArrowRight className="w-4 h-4" />
-        </Link>
+        {canAccessPath(user, '/pos') && (
+          <Link
+            href="/pos"
+            className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-5 rounded-xl flex items-center space-x-2 transition text-sm"
+          >
+            <ShoppingBag className="w-4 h-4" />
+            <span>Launch POS Register</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        )}
       </div>
 
       {/* KPI Stats Cards (5 Column Grid) */}
@@ -277,43 +279,46 @@ export default function DashboardPage() {
         </div>
 
         {/* Pending Cheques KPI Card */}
-        <Link
-          href="/purchasing/payments"
-          className="bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-amber-600 rounded-xl p-5 space-y-2 transition group block"
-        >
-          <div className="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase">
-            <span>Pending Cheques</span>
-            <CreditCard className="w-4 h-4 text-amber-400 group-hover:scale-110 transition" />
-          </div>
-          <div className="text-2xl font-black text-white group-hover:text-amber-400 transition">
-            LKR {(chequeSummary?.totalPendingAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
-          </div>
-          <div className="flex items-center justify-between text-xs pt-0.5">
-            <span className="text-slate-400 font-medium">
-              {chequeSummary?.totalPendingCount || 0} active
-            </span>
-            {chequeSummary && chequeSummary.overdue.count > 0 ? (
-              <span className="text-rose-400 font-bold flex items-center gap-1 bg-rose-950 px-1.5 py-0.5 rounded border border-rose-800 text-[11px]">
-                🚨 {chequeSummary.overdue.count} Overdue
+        {canAccessPath(user, '/purchasing/payments') && (
+          <Link
+            href="/purchasing/payments"
+            className="bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-amber-600 rounded-xl p-5 space-y-2 transition group block"
+          >
+            <div className="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase">
+              <span>Pending Cheques</span>
+              <CreditCard className="w-4 h-4 text-amber-400 group-hover:scale-110 transition" />
+            </div>
+            <div className="text-2xl font-black text-white group-hover:text-amber-400 transition">
+              LKR {(chequeSummary?.totalPendingAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+            </div>
+            <div className="flex items-center justify-between text-xs pt-0.5">
+              <span className="text-slate-400 font-medium">
+                {chequeSummary?.totalPendingCount || 0} active
               </span>
-            ) : chequeSummary && chequeSummary.dueToday.count > 0 ? (
-              <span className="text-amber-400 font-bold flex items-center gap-1 bg-amber-950 px-1.5 py-0.5 rounded border border-amber-800 text-[11px]">
-                ⚡ {chequeSummary.dueToday.count} Due Today
-              </span>
-            ) : chequeSummary && chequeSummary.dueIn7Days.count > 0 ? (
-              <span className="text-sky-400 font-medium flex items-center gap-1 bg-sky-950 px-1.5 py-0.5 rounded border border-sky-800 text-[11px]">
-                📅 {chequeSummary.dueIn7Days.count} Due in 7d
-              </span>
-            ) : (
-              <span className="text-emerald-400 font-medium flex items-center gap-1 text-[11px]">
-                ✓ All Clear
-              </span>
-            )}
-          </div>
-        </Link>
+              {chequeSummary && chequeSummary.overdue.count > 0 ? (
+                <span className="text-rose-400 font-bold flex items-center gap-1 bg-rose-950 px-1.5 py-0.5 rounded border border-rose-800 text-[11px]">
+                  🚨 {chequeSummary.overdue.count} Overdue
+                </span>
+              ) : chequeSummary && chequeSummary.dueToday.count > 0 ? (
+                <span className="text-amber-400 font-bold flex items-center gap-1 bg-amber-950 px-1.5 py-0.5 rounded border border-amber-800 text-[11px]">
+                  ⚡ {chequeSummary.dueToday.count} Due Today
+                </span>
+              ) : chequeSummary && chequeSummary.dueIn7Days.count > 0 ? (
+                <span className="text-sky-400 font-medium flex items-center gap-1 bg-sky-950 px-1.5 py-0.5 rounded border border-sky-800 text-[11px]">
+                  📅 {chequeSummary.dueIn7Days.count} Due in 7d
+                </span>
+              ) : (
+                <span className="text-emerald-400 font-medium flex items-center gap-1 text-[11px]">
+                  ✓ All Clear
+                </span>
+              )}
+            </div>
+          </Link>
+        )}
       </div>
 
       {/* Cheque Obligations & Maturity Tracker Section */}
+      {canAccessPath(user, '/purchasing/payments') && (
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5 shadow-sm">
         {/* Section Header */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
@@ -608,83 +613,94 @@ export default function DashboardPage() {
           </div>
         )}
       </div>
+      )}
 
-      {/* Quick Navigation Cards (5 Columns Grid) */}
+      {/* Quick Navigation Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 pt-2">
-        <Link
-          href="/invoices"
-          className="bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 rounded-xl p-5 transition group"
-        >
-          <div className="w-10 h-10 rounded-lg bg-emerald-950 text-emerald-400 flex items-center justify-center mb-3">
-            <Receipt className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-white text-base group-hover:text-emerald-400 transition">
-            Invoices & Receipts
-          </h3>
-          <p className="text-xs text-slate-400 mt-1">
-            Review sales invoices, thermal receipts, and reprint slips
-          </p>
-        </Link>
+        {canAccessPath(user, '/invoices') && (
+          <Link
+            href="/invoices"
+            className="bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 rounded-xl p-5 transition group"
+          >
+            <div className="w-10 h-10 rounded-lg bg-emerald-950 text-emerald-400 flex items-center justify-center mb-3">
+              <Receipt className="w-5 h-5" />
+            </div>
+            <h3 className="font-bold text-white text-base group-hover:text-emerald-400 transition">
+              Invoices & Receipts
+            </h3>
+            <p className="text-xs text-slate-400 mt-1">
+              Review sales invoices, thermal receipts, and reprint slips
+            </p>
+          </Link>
+        )}
 
-        <Link
-          href="/catalog"
-          className="bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 rounded-xl p-5 transition group"
-        >
-          <div className="w-10 h-10 rounded-lg bg-sky-950 text-sky-400 flex items-center justify-center mb-3">
-            <Layers className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-white text-base group-hover:text-sky-400 transition">
-            Item Management
-          </h3>
-          <p className="text-xs text-slate-400 mt-1">
-            Manage SKUs, variants, prices, barcodes, and tax classifications
-          </p>
-        </Link>
+        {canAccessPath(user, '/catalog') && (
+          <Link
+            href="/catalog"
+            className="bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 rounded-xl p-5 transition group"
+          >
+            <div className="w-10 h-10 rounded-lg bg-sky-950 text-sky-400 flex items-center justify-center mb-3">
+              <Layers className="w-5 h-5" />
+            </div>
+            <h3 className="font-bold text-white text-base group-hover:text-sky-400 transition">
+              Item Management
+            </h3>
+            <p className="text-xs text-slate-400 mt-1">
+              Manage SKUs, variants, prices, barcodes, and tax classifications
+            </p>
+          </Link>
+        )}
 
-        <Link
-          href="/inventory"
-          className="bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 rounded-xl p-5 transition group"
-        >
-          <div className="w-10 h-10 rounded-lg bg-amber-950 text-amber-400 flex items-center justify-center mb-3">
-            <Archive className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-white text-base group-hover:text-amber-400 transition">
-            Inventory & Balances
-          </h3>
-          <p className="text-xs text-slate-400 mt-1">
-            Warehouse on-hand quantities, cycle counting, and adjustments
-          </p>
-        </Link>
+        {canAccessPath(user, '/inventory') && (
+          <Link
+            href="/inventory"
+            className="bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 rounded-xl p-5 transition group"
+          >
+            <div className="w-10 h-10 rounded-lg bg-amber-950 text-amber-400 flex items-center justify-center mb-3">
+              <Archive className="w-5 h-5" />
+            </div>
+            <h3 className="font-bold text-white text-base group-hover:text-amber-400 transition">
+              Inventory & Balances
+            </h3>
+            <p className="text-xs text-slate-400 mt-1">
+              Warehouse on-hand quantities, cycle counting, and adjustments
+            </p>
+          </Link>
+        )}
 
-        <Link
-          href="/purchasing/payments"
-          className="bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 rounded-xl p-5 transition group"
-        >
-          <div className="w-10 h-10 rounded-lg bg-amber-950 text-amber-400 flex items-center justify-center mb-3">
-            <CreditCard className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-white text-base group-hover:text-amber-400 transition">
-            Payments & Cheques
-          </h3>
-          <p className="text-xs text-slate-400 mt-1">
-            Supplier settlements, cheque register, bounce handling & alerts
-          </p>
-        </Link>
+        {canAccessPath(user, '/purchasing/payments') && (
+          <Link
+            href="/purchasing/payments"
+            className="bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 rounded-xl p-5 transition group"
+          >
+            <div className="w-10 h-10 rounded-lg bg-amber-950 text-amber-400 flex items-center justify-center mb-3">
+              <CreditCard className="w-5 h-5" />
+            </div>
+            <h3 className="font-bold text-white text-base group-hover:text-amber-400 transition">
+              Payments & Cheques
+            </h3>
+            <p className="text-xs text-slate-400 mt-1">
+              Supplier settlements, cheque register, bounce handling & alerts
+            </p>
+          </Link>
+        )}
 
-        <Link
-          href="/accounting"
-          className="bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 rounded-xl p-5 transition group"
-        >
-          <div className="w-10 h-10 rounded-lg bg-teal-950 text-teal-400 flex items-center justify-center mb-3">
-            <TrendingUp className="w-5 h-5" />
-          </div>
-          <h3 className="font-bold text-white text-base group-hover:text-teal-400 transition">
-            Financial Ledger
-          </h3>
-          <p className="text-xs text-slate-400 mt-1">
-            Double-entry chart of accounts, Trial Balance, and P&L
-          </p>
-        </Link>
+        {canAccessPath(user, '/accounting') && (
+          <Link
+            href="/accounting"
+            className="bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 rounded-xl p-5 transition group"
+          >
+            <div className="w-10 h-10 rounded-lg bg-teal-950 text-teal-400 flex items-center justify-center mb-3">
+              <TrendingUp className="w-5 h-5" />
+            </div>
+            <h3 className="font-bold text-white text-base group-hover:text-teal-400 transition">
+              Financial Ledger
+            </h3>
+            <p className="text-xs text-slate-400 mt-1">
+              Double-entry chart of accounts, Trial Balance, and P&L
+            </p>
+          </Link>
+        )}
       </div>
     </div>
   );

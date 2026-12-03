@@ -27,6 +27,8 @@ export interface SelectedCustomer {
   name: string;
   phone?: string;
   loyaltyPoints: number;
+  creditLimit?: number;
+  outstandingBalance?: number;
 }
 
 interface PosCartState {
@@ -63,6 +65,13 @@ interface PosCartState {
     cashSessionId?: string;
     isOnline: boolean;
   }) => Promise<{ success: boolean; isOffline: boolean; sale?: any; error?: string }>;
+}
+
+function nextSequentialClientKey(storageKey: string, prefix: string): string {
+  if (typeof window === 'undefined') return `${prefix}-0001`;
+  const next = Number(localStorage.getItem(storageKey) || '0') + 1;
+  localStorage.setItem(storageKey, String(next));
+  return `${prefix}-${String(next).padStart(4, '0')}`;
 }
 
 export const usePosCartStore = create<PosCartState>((set, get) => ({
@@ -298,7 +307,7 @@ export const usePosCartStore = create<PosCartState>((set, get) => ({
     }
 
     set({ isProcessing: true });
-    const clientOpId = `op-${Date.now()}-${Math.random().toString(36).substring(7)}`;
+    const clientOpId = nextSequentialClientKey('pos_op_seq', 'OP');
 
     const checkoutPayload = {
       branchId,
@@ -330,14 +339,26 @@ export const usePosCartStore = create<PosCartState>((set, get) => ({
         set({ isProcessing: false });
         return { success: true, isOffline: false, sale };
       } catch (err: any) {
-        // Fall back to offline queue on network failure
-        console.warn('Online checkout failed, falling back to local offline Dexie queue:', err);
+        const isNetworkError =
+          err instanceof TypeError ||
+          (typeof navigator !== 'undefined' && !navigator.onLine) ||
+          /failed to fetch|network/i.test(String(err?.message || ''));
+        if (!isNetworkError) {
+          set({ isProcessing: false });
+          return {
+            success: false,
+            isOffline: false,
+            error: err?.message || 'Checkout validation failed',
+          };
+        }
+        // Fall back to offline queue only on network / connectivity failure
+        console.warn('Online checkout unreachable, falling back to local offline Dexie queue:', err);
       }
     }
 
     // Queue in Offline Dexie DB
     try {
-      const offlineInvoiceNumber = `OFFLINE-${Date.now().toString().slice(-6)}`;
+      const offlineInvoiceNumber = nextSequentialClientKey('pos_offline_inv_seq', 'OFFLINE');
       await posDb.queuedSales.put({
         clientOperationId: clientOpId,
         branchId,

@@ -185,9 +185,13 @@ export default function SupplierInvoicesPage() {
   const handleCreateInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      const payload = {
+        ...newInvoice,
+        invoiceNumber: newInvoice.invoiceNumber.trim() || undefined,
+      };
       await apiClient('/purchasing/invoices', {
         method: 'POST',
-        body: JSON.stringify(newInvoice),
+        body: JSON.stringify(payload),
       });
       setSuccessMsg('Supplier Invoice registered!');
       setIsCreateModalOpen(false);
@@ -680,13 +684,12 @@ export default function SupplierInvoicesPage() {
                 </div>
 
                 <div>
-                  <label className="block text-slate-300 font-medium mb-1">Invoice Number *</label>
+                  <label className="block text-slate-300 font-medium mb-1">Invoice Number (Optional)</label>
                   <input
                     type="text"
-                    required
                     value={newInvoice.invoiceNumber}
                     onChange={(e) => setNewInvoice({ ...newInvoice, invoiceNumber: e.target.value })}
-                    placeholder="e.g. INV-99182"
+                    placeholder="Auto-generated if blank (e.g. SI-00001)"
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                   />
                 </div>

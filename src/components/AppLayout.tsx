@@ -34,8 +34,10 @@ import {
   ScanLine,
   Printer,
   MapPin,
+  Settings,
+  Lock,
 } from 'lucide-react';
-import { useAuthStore } from '../lib/auth-store';
+import { useAuthStore, canAccessPath, getFirstAllowedPath } from '../lib/auth-store';
 import { pushQueuedSync, pullCatalogDelta, posDb } from '../lib/pos-db';
 import { ThemeToggle } from './ThemeToggle';
 import { BranchSwitcher } from './BranchSwitcher';
@@ -249,6 +251,13 @@ export const navSections: NavParentSection[] = [
         description: 'Branches, warehouses & plan limits',
       },
       {
+        name: 'Store Settings',
+        href: '/settings',
+        icon: Settings,
+        badge: null,
+        description: 'Loyalty point value & return ticket expiry',
+      },
+      {
         name: 'Subscription & Billing',
         href: '/billing',
         icon: CreditCard,
@@ -315,13 +324,36 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       // ignore
     }
 
-    // Ensure branch is initialized if missing
-    if (!useAuthStore.getState().branch?.id && useAuthStore.getState().isAuthenticated) {
+    // Refresh live user permissions from /auth/me & ensure branch initialized
+    if (useAuthStore.getState().isAuthenticated) {
       import('../lib/api-client')
-        .then(({ apiClient }) => apiClient<any[]>('/merchant/branches'))
-        .then((branches) => {
-          if (branches && branches.length > 0) {
-            useAuthStore.getState().setBranch(branches[0]);
+        .then(({ apiClient }) => {
+          apiClient<any>('/auth/me')
+            .then((me) => {
+              if (me?.id && Array.isArray(me.permissions)) {
+                const prevUser = useAuthStore.getState().user;
+                useAuthStore.getState().setUser({
+                  id: me.id,
+                  email: me.email,
+                  firstName: me.firstName,
+                  lastName: me.lastName,
+                  role: me.isOwner ? 'MERCHANT_OWNER' : me.role,
+                  isOwner: Boolean(me.isOwner),
+                  merchantId: me.merchantId || prevUser?.merchantId || '',
+                  permissions: me.permissions,
+                });
+              }
+            })
+            .catch(() => {});
+
+          if (!useAuthStore.getState().branch?.id) {
+            apiClient<any[]>('/merchant/branches')
+              .then((branches) => {
+                if (branches && branches.length > 0) {
+                  useAuthStore.getState().setBranch(branches[0]);
+                }
+              })
+              .catch(() => {});
           }
         })
         .catch(() => {});
@@ -455,6 +487,16 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     router.push('/login');
   };
 
+  const visibleNavSections = navSections
+    .map((sec) => ({
+      ...sec,
+      items: sec.items.filter((item) => canAccessPath(user, item.href)),
+    }))
+    .filter((sec) => sec.items.length > 0);
+
+  const isRouteAllowed = canAccessPath(user, pathname);
+  const fallbackRoute = getFirstAllowedPath(user);
+
   // If on login page or unauthenticated, render clean fullscreen layout
   if (!mounted) {
     return <main className="min-h-screen flex flex-col bg-slate-950 text-slate-100">{children}</main>;
@@ -557,7 +599,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             </div>
 
             {/* Parent-Child Collapsible Sections */}
-            {navSections.map((section) => {
+            {visibleNavSections.map((section) => {
               const ParentIcon = section.icon;
               const isOpen = !!openSections[section.id];
               const hasActiveChild = isSectionActive(section);
@@ -661,7 +703,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         ) : (
           /* Collapsed Desktop View (Icon Mode with Hover Flyout) */
           <div className="flex-1 overflow-y-auto px-2 py-4 space-y-3">
-            {navSections.map((section) => {
+            {visibleNavSections.map((section) => {
               const ParentIcon = section.icon;
               const hasActiveChild = isSectionActive(section);
 
@@ -914,10 +956,32 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         {/* Primary Page Content Container */}
         <div
           className={`flex-1 min-w-0 ${
-            pathname === '/pos' ? 'h-full overflow-hidden flex flex-col' : 'overflow-y-auto'
+            pathname === '/pos' && isRouteAllowed ? 'h-full overflow-hidden flex flex-col' : 'overflow-y-auto'
           }`}
         >
-          {children}
+          {isRouteAllowed ? (
+            children
+          ) : (
+            <div className="flex-1 min-h-[70vh] flex items-center justify-center p-6">
+              <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center space-y-4 shadow-2xl">
+                <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-950/70 border border-rose-800 text-rose-400 flex items-center justify-center">
+                  <Lock className="w-7 h-7" />
+                </div>
+                <h2 className="text-xl font-bold text-white">Access Restricted</h2>
+                <p className="text-sm text-slate-400">
+                  Your current role (<span className="text-slate-200 font-semibold">{user?.role}</span>) does not have permission to view <span className="font-mono text-rose-300">{pathname}</span>. Contact your Merchant Owner to grant access.
+                </p>
+                <div className="pt-2">
+                  <Link
+                    href={fallbackRoute}
+                    className="inline-flex items-center px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition"
+                  >
+                    Go to Allowed View
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -983,7 +1047,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 </button>
               </div>
 
-              {navSections.map((section) => {
+              {visibleNavSections.map((section) => {
                 const ParentIcon = section.icon;
                 const isOpen = !!openSections[section.id];
                 const hasActiveChild = isSectionActive(section);

@@ -222,7 +222,10 @@ export default function SuppliersPage() {
     try {
       await apiClient('/purchasing/suppliers', {
         method: 'POST',
-        body: JSON.stringify(newSupplier),
+        body: JSON.stringify({
+          ...newSupplier,
+          code: (newSupplier.code || '').trim().toUpperCase() || undefined,
+        }),
       });
       setSuccessMsg('Supplier registered successfully!');
       setIsCreateModalOpen(false);
@@ -1729,13 +1732,12 @@ export default function SuppliersPage() {
             <form onSubmit={handleCreateSupplier} className="space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-300 font-medium mb-1">Supplier Code *</label>
+                  <label className="block text-slate-300 font-medium mb-1">Supplier Code (Optional)</label>
                   <input
                     type="text"
-                    required
                     value={newSupplier.code}
                     onChange={(e) => setNewSupplier({ ...newSupplier, code: e.target.value.toUpperCase() })}
-                    placeholder="e.g. SUP-UNILEVER"
+                    placeholder="Auto-generated if blank (e.g. SUP-0001)"
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 font-mono uppercase text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                   />
                 </div>

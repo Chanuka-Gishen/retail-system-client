@@ -315,6 +315,25 @@ export default function SupplierPaymentsPage() {
       return;
     }
 
+    const selectedSup = suppliers.find((s) => s.id === newPayment.supplierId);
+    const supCreditLimit = Number(selectedSup?.creditLimit || 0);
+    const supPayables = Number(selectedSup?.outstandingPayables || 0);
+    const unallocatedAmt = Math.round((totalPaymentAmt - allocatedSum) * 100) / 100;
+    if (supCreditLimit > 0) {
+      if (newPayment.paymentMethod === 'CHEQUE' && supPayables > supCreditLimit + 0.01) {
+        setPaymentModalError(
+          `Supplier "${selectedSup?.name}" has exceeded credit limit (Outstanding LKR ${supPayables.toFixed(2)} > Limit LKR ${supCreditLimit.toFixed(2)}). Cannot issue post-dated cheque.`,
+        );
+        return;
+      }
+      if (unallocatedAmt > supCreditLimit + 0.01) {
+        setPaymentModalError(
+          `Unallocated supplier advance (LKR ${unallocatedAmt.toFixed(2)}) exceeds Supplier Credit Limit (LKR ${supCreditLimit.toFixed(2)}). Allocate payments against verified invoices first.`,
+        );
+        return;
+      }
+    }
+
     const payload: Record<string, any> = {
       supplierId: newPayment.supplierId,
       paymentDate: newPayment.paymentDate || undefined,
@@ -1055,6 +1074,50 @@ export default function SupplierPaymentsPage() {
                   />
                 </div>
               </div>
+
+              {/* Selected Supplier Credit Status Banner */}
+              {(() => {
+                const selectedSup = suppliers.find((s) => s.id === newPayment.supplierId);
+                if (!selectedSup) return null;
+                const creditLimit = Number(selectedSup.creditLimit || 0);
+                const payables = Number(selectedSup.outstandingPayables || 0);
+                const overLimit = creditLimit > 0 && payables > creditLimit;
+                return (
+                  <div
+                    className={`rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
+                      overLimit
+                        ? 'bg-rose-950/60 border-rose-800 text-rose-200'
+                        : 'bg-slate-950 border-slate-800 text-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center gap-4 flex-wrap">
+                      <span>
+                        Outstanding Payables:{' '}
+                        <strong className="text-white font-mono">LKR {payables.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong>
+                      </span>
+                      <span>
+                        Supplier Credit Limit:{' '}
+                        <strong className={creditLimit > 0 ? 'text-amber-400 font-mono' : 'text-slate-400'}>
+                          {creditLimit > 0 ? `LKR ${creditLimit.toLocaleString(undefined, { minimumFractionDigits: 2 })}` : 'Not Set (Cash Only / Advance Allowed)'}
+                        </strong>
+                      </span>
+                      {creditLimit > 0 && (
+                        <span>
+                          Remaining Credit Capacity:{' '}
+                          <strong className={overLimit ? 'text-rose-400 font-mono' : 'text-emerald-400 font-mono'}>
+                            LKR {Math.max(0, creditLimit - payables).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          </strong>
+                        </span>
+                      )}
+                    </div>
+                    {overLimit && (
+                      <span className="text-[11px] font-bold text-rose-300">
+                        Credit limit exceeded — post-dated cheques & new credit invoices blocked
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* If CHEQUE selected, show Cheque particulars */}
               {newPayment.paymentMethod === 'CHEQUE' && (
