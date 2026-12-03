@@ -334,10 +334,14 @@ export default function PosTerminalPage() {
   const [selectedCartIndex, setSelectedCartIndex] = useState<number>(-1);
   const [isProductPickerOpen, setIsProductPickerOpen] = useState(false);
   const [pickerSearchQuery, setPickerSearchQuery] = useState('');
+  const [focusedPickerIndex, setFocusedPickerIndex] = useState(0);
   const [stagedPicks, setStagedPicks] = useState<
     { variant: CachedVariant; product: CachedProduct; batch?: CachedBatch; quantity: number }[]
   >([]);
   const pickerSearchInputRef = useRef<HTMLInputElement>(null);
+  const pickerGridRef = useRef<HTMLDivElement>(null);
+  const pickerCardRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const confirmPicksButtonRef = useRef<HTMLButtonElement>(null);
   const [loyaltyPointsInput, setLoyaltyPointsInput] = useState('');
   const [creditTenderInput, setCreditTenderInput] = useState('');
   const [paymentModalError, setPaymentModalError] = useState<string | null>(null);
@@ -574,6 +578,11 @@ export default function PosTerminalPage() {
       if (isProductPickerOpen) {
         if (e.key === 'Escape') {
           setIsProductPickerOpen(false);
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && stagedPicks.length > 0) {
+          e.preventDefault();
+          handleConfirmStagedPicks();
         }
         return;
       }
@@ -606,6 +615,7 @@ export default function PosTerminalPage() {
     cart.customer,
     customerMode,
     selectedCartIndex,
+    stagedPicks,
     isProductPickerOpen,
     isPaymentModalOpen,
     isReceiptModalOpen,
@@ -839,10 +849,37 @@ export default function PosTerminalPage() {
     }
   };
 
+  const getPickerColumns = (): number => {
+    if (!pickerGridRef.current || typeof window === 'undefined') return 5;
+    const cols = window
+      .getComputedStyle(pickerGridRef.current)
+      .gridTemplateColumns.split(' ')
+      .filter(Boolean).length;
+    return cols > 0 ? cols : 5;
+  };
+
+  const focusPickerCard = (idx: number) => {
+    if (filteredPickerVariants.length === 0) return;
+    const bounded = Math.max(0, Math.min(idx, filteredPickerVariants.length - 1));
+    setFocusedPickerIndex(bounded);
+    const el = pickerCardRefs.current[bounded];
+    if (el) {
+      el.focus({ preventScroll: false });
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  };
+
+  useEffect(() => {
+    if (isProductPickerOpen) {
+      setFocusedPickerIndex(0);
+    }
+  }, [pickerSearchQuery, selectedCategoryId, isProductPickerOpen]);
+
   const handleOpenProductPicker = () => {
     if (!requireCustomerModeSelected()) return;
     setPickerSearchQuery('');
     setSelectedCategoryId(null);
+    setFocusedPickerIndex(0);
     setStagedPicks([]);
     setIsProductPickerOpen(true);
     setTimeout(() => pickerSearchInputRef.current?.focus(), 60);
@@ -1355,7 +1392,7 @@ export default function PosTerminalPage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Scan barcode or type SKU (e.g. '1.5*SKU') + Enter..."
+                placeholder="Scan barcode or enter SKU (e.g. 1.5*SKU)..."
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-11 pr-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition"
                 autoFocus
               />
@@ -1368,7 +1405,7 @@ export default function PosTerminalPage() {
               className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-bold text-xs sm:text-sm rounded-xl transition shadow-sm flex items-center space-x-2 shrink-0"
             >
               <PackagePlus className="w-4 h-4" />
-              <span>Select Products (F2)</span>
+              <span>Select Products</span>
             </button>
 
             {/* Interactive Catalog Click Trigger */}
@@ -1392,11 +1429,6 @@ export default function PosTerminalPage() {
                 {cart.items.length} line{cart.items.length === 1 ? '' : 's'} · {totalCartUnits} qty
               </span>
             </div>
-            {cart.items.length > 0 && (
-              <span className="text-[11px] text-slate-400 hidden sm:inline">
-                Tip: Use ↑ / ↓ arrow keys to select a row &amp; edit Qty
-              </span>
-            )}
           </div>
 
           {/* Spacious Cart Line Items List */}
@@ -1414,7 +1446,7 @@ export default function PosTerminalPage() {
                   Cart is Empty — Click to Select Products
                 </p>
                 <p className="text-xs text-slate-400 mt-1.5 max-w-md">
-                  Click anywhere here or press <span className="font-mono font-bold text-emerald-400">Select Products (F2)</span> to browse &amp; multi-select items, or scan a barcode above.
+                  Click here or use <span className="font-bold text-emerald-400">Select Products</span> to browse and add items to the cart.
                 </p>
               </button>
             ) : (
@@ -1618,7 +1650,7 @@ export default function PosTerminalPage() {
                             setCustomerResults([]);
                           }
                         }}
-                        placeholder="Search mobile / name (Arrow keys + Enter)"
+                        placeholder="Search customer mobile or name..."
                         className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-8 pr-7 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                       />
                       {customerSearch && (
@@ -1680,7 +1712,7 @@ export default function PosTerminalPage() {
                             </div>
                           </div>
                           <span className="text-[10px] font-bold text-emerald-400 shrink-0">
-                            {idx === highlightedCustomerIdx ? 'Enter ↵' : 'Select'}
+                            Select
                           </span>
                         </button>
                       ))}
@@ -1844,7 +1876,7 @@ export default function PosTerminalPage() {
                 <div>
                   <h3 className="font-bold text-base sm:text-lg text-white">Select Products</h3>
                   <p className="text-[11px] text-slate-400">
-                    Click items to multi-select; selected product names appear at the top for quick reference
+                    Choose one or more items; selected product names appear above
                   </p>
                 </div>
               </div>
@@ -1919,12 +1951,34 @@ export default function PosTerminalPage() {
             {/* Category Tabs & Search Filter */}
             <div className="px-5 pt-3 pb-3 bg-slate-900 border-b border-slate-800 space-y-2.5 shrink-0">
               {categories.length > 0 && (
-                <CategoryTabs
-                  categories={categories}
-                  selectedCategoryId={selectedCategoryId}
-                  onSelectCategory={setSelectedCategoryId}
-                  totalProductsCount={variants.length}
-                />
+                <div
+                  onKeyDown={(e) => {
+                    const target = e.target as HTMLElement | null;
+                    if (!target || target.tagName !== 'BUTTON') return;
+                    const buttons = Array.from(
+                      e.currentTarget.querySelectorAll('button'),
+                    ) as HTMLButtonElement[];
+                    const curIdx = buttons.indexOf(target as HTMLButtonElement);
+                    if (curIdx === -1) return;
+                    if (e.key === 'ArrowRight') {
+                      e.preventDefault();
+                      buttons[Math.min(curIdx + 1, buttons.length - 1)]?.focus();
+                    } else if (e.key === 'ArrowLeft') {
+                      e.preventDefault();
+                      buttons[Math.max(curIdx - 1, 0)]?.focus();
+                    } else if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      pickerSearchInputRef.current?.focus();
+                    }
+                  }}
+                >
+                  <CategoryTabs
+                    categories={categories}
+                    selectedCategoryId={selectedCategoryId}
+                    onSelectCategory={setSelectedCategoryId}
+                    totalProductsCount={variants.length}
+                  />
+                </div>
               )}
               <div className="flex items-center space-x-3">
                 <div className="relative flex-1">
@@ -1934,6 +1988,30 @@ export default function PosTerminalPage() {
                     type="text"
                     value={pickerSearchQuery}
                     onChange={(e) => setPickerSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        focusPickerCard(0);
+                      } else if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (e.ctrlKey || e.metaKey) {
+                          if (stagedPicks.length > 0) handleConfirmStagedPicks();
+                          return;
+                        }
+                        if (filteredPickerVariants.length > 0) {
+                          const target = filteredPickerVariants[focusedPickerIndex] || filteredPickerVariants[0];
+                          if (target) {
+                            const { isOutOfStock, allExpired } = getVariantSellableStock(
+                              target,
+                              branch?.defaultWarehouseId,
+                            );
+                            if (!isOutOfStock && !allExpired) {
+                              handleStageProductPick(target);
+                            }
+                          }
+                        }
+                      }
+                    }}
                     placeholder="Filter products by name, SKU, or barcode..."
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-8 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                   />
@@ -1955,8 +2033,11 @@ export default function PosTerminalPage() {
 
             {/* Multi-Select Product Grid */}
             <div className="flex-1 overflow-y-auto p-5 bg-slate-950">
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3">
-                {filteredPickerVariants.map((v) => {
+              <div
+                ref={pickerGridRef}
+                className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3"
+              >
+                {filteredPickerVariants.map((v, idx) => {
                   const prod = products.find((p) => p.id === v.productId);
                   const now = new Date();
                   const { availableQty, isOutOfStock, allExpired, nonExpiredBatches } =
@@ -1985,10 +2066,51 @@ export default function PosTerminalPage() {
                       }`}
                     >
                       <button
+                        ref={(el) => {
+                          pickerCardRefs.current[idx] = el;
+                        }}
                         type="button"
-                        disabled={isDisabled}
-                        onClick={() => handleStageProductPick(v)}
-                        className={`w-full text-left ${isDisabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+                        aria-disabled={isDisabled}
+                        onFocus={() => setFocusedPickerIndex(idx)}
+                        onClick={() => {
+                          setFocusedPickerIndex(idx);
+                          if (!isDisabled) handleStageProductPick(v);
+                        }}
+                        onKeyDown={(e) => {
+                          const cols = getPickerColumns();
+                          if (e.key === 'ArrowRight') {
+                            e.preventDefault();
+                            focusPickerCard(idx + 1);
+                          } else if (e.key === 'ArrowLeft') {
+                            e.preventDefault();
+                            focusPickerCard(idx - 1);
+                          } else if (e.key === 'ArrowDown') {
+                            e.preventDefault();
+                            if (idx + cols < filteredPickerVariants.length) {
+                              focusPickerCard(idx + cols);
+                            } else {
+                              confirmPicksButtonRef.current?.focus();
+                            }
+                          } else if (e.key === 'ArrowUp') {
+                            e.preventDefault();
+                            if (idx < cols) {
+                              pickerSearchInputRef.current?.focus();
+                            } else {
+                              focusPickerCard(idx - cols);
+                            }
+                          } else if (e.key === '+' || e.key === '=') {
+                            e.preventDefault();
+                            if (!isDisabled) handleStageProductPick(v);
+                          } else if (e.key === '-' || e.key === 'Backspace' || e.key === 'Delete') {
+                            if (primaryPick) {
+                              e.preventDefault();
+                              handleUpdateStagedQty(v.id, primaryPick.batch?.id, -1);
+                            }
+                          }
+                        }}
+                        className={`w-full text-left rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 p-0.5 ${
+                          isDisabled ? 'cursor-not-allowed' : 'cursor-pointer'
+                        }`}
                       >
                         <div className="flex items-center justify-between gap-1 mb-1">
                           <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider truncate">
@@ -2129,10 +2251,11 @@ export default function PosTerminalPage() {
                   Cancel
                 </button>
                 <button
+                  ref={confirmPicksButtonRef}
                   type="button"
                   disabled={stagedPicks.length === 0}
                   onClick={handleConfirmStagedPicks}
-                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs sm:text-sm font-bold flex items-center space-x-2 shadow-sm transition"
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs sm:text-sm font-bold flex items-center space-x-2 shadow-sm transition focus:outline-none focus:ring-2 focus:ring-sky-500"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Add Selected to Cart ({stagedPicks.length})</span>
