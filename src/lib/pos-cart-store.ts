@@ -13,6 +13,7 @@ export interface CartLineItem {
   batchId?: string;
   batchNumber?: string;
   expiryDate?: string;
+  quotationItemId?: string;
 }
 
 export interface PaymentTender {
@@ -38,9 +39,12 @@ interface PosCartState {
   payments: PaymentTender[];
   isProcessing: boolean;
   lastCompletedSale: any | null;
+  sourceQuotationId: string | null;
+  sourceQuotationNumber: string | null;
 
   addItem: (variant: CachedVariant, product: CachedProduct, quantity?: number, batch?: CachedBatch) => void;
   updateQuantity: (variantId: string, quantity: number) => void;
+  updateUnitPrice: (variantId: string, unitPrice: number) => void;
   removeItem: (variantId: string) => void;
   setLineDiscount: (variantId: string, discount: number) => void;
   setCartDiscount: (amount: number) => void;
@@ -49,6 +53,13 @@ interface PosCartState {
   removePayment: (index: number) => void;
   clearCart: () => void;
   restoreCart: (items: CartLineItem[], customer?: SelectedCustomer | null, cartDiscountAmount?: number) => void;
+  loadQuotationIntoCart: (params: {
+    quotationId: string;
+    quotationNumber: string;
+    customer?: SelectedCustomer | null;
+    cartDiscountAmount?: number;
+    items: CartLineItem[];
+  }) => void;
   setLastCompletedSale: (sale: any | null) => void;
 
   getSubtotal: () => number;
@@ -81,6 +92,8 @@ export const usePosCartStore = create<PosCartState>((set, get) => ({
   payments: [],
   isProcessing: false,
   lastCompletedSale: null,
+  sourceQuotationId: null,
+  sourceQuotationNumber: null,
 
   addItem: (variant, product, quantity = 1, batch) => {
     const items = [...get().items];
@@ -204,6 +217,30 @@ export const usePosCartStore = create<PosCartState>((set, get) => ({
     set({ items });
   },
 
+  updateUnitPrice: (variantId, unitPrice) => {
+    const safePrice = Math.max(0, Math.round(Number(unitPrice || 0) * 100) / 100);
+    const items = get().items.map((item) => {
+      if (item.variant.id !== variantId) return item;
+      const gross = Math.round(safePrice * item.quantity * 100) / 100;
+      const discount = Math.min(gross, Number(item.discountAmount || 0));
+      const netLine = Math.round(Math.max(0, gross - discount) * 100) / 100;
+      let tax = 0;
+      if (item.product.taxRate && item.product.taxRate > 0) {
+        tax = item.product.isInclusiveTax
+          ? netLine - netLine / (1 + item.product.taxRate / 100)
+          : netLine * (item.product.taxRate / 100);
+      }
+      return {
+        ...item,
+        unitPrice: safePrice,
+        discountAmount: discount,
+        taxAmount: Math.round(tax * 100) / 100,
+        lineTotal: Math.round((netLine + (item.product.isInclusiveTax ? 0 : tax)) * 100) / 100,
+      };
+    });
+    set({ items });
+  },
+
   removeItem: (variantId) => {
     set({ items: get().items.filter((i) => i.variant.id !== variantId) });
   },
@@ -245,6 +282,8 @@ export const usePosCartStore = create<PosCartState>((set, get) => ({
       customer: null,
       cartDiscountAmount: 0,
       payments: [],
+      sourceQuotationId: null,
+      sourceQuotationNumber: null,
     });
   },
 
@@ -254,6 +293,20 @@ export const usePosCartStore = create<PosCartState>((set, get) => ({
       customer: customer ? { ...customer } : null,
       cartDiscountAmount: cartDiscountAmount || 0,
       payments: [],
+      sourceQuotationId: null,
+      sourceQuotationNumber: null,
+      isProcessing: false,
+    });
+  },
+
+  loadQuotationIntoCart: ({ quotationId, quotationNumber, customer = null, cartDiscountAmount = 0, items }) => {
+    set({
+      items: items.map((i) => ({ ...i })),
+      customer: customer ? { ...customer } : null,
+      cartDiscountAmount: cartDiscountAmount || 0,
+      payments: [],
+      sourceQuotationId: quotationId,
+      sourceQuotationNumber: quotationNumber,
       isProcessing: false,
     });
   },
@@ -291,7 +344,7 @@ export const usePosCartStore = create<PosCartState>((set, get) => ({
   },
 
   processCheckout: async ({ branchId, warehouseId, posTerminalId, cashSessionId, isOnline }) => {
-    const { items, customer, cartDiscountAmount, payments } = get();
+    const { items, customer, cartDiscountAmount, payments, sourceQuotationId } = get();
     if (items.length === 0) {
       return { success: false, isOffline: !isOnline, error: 'Cart is empty' };
     }
@@ -316,6 +369,7 @@ export const usePosCartStore = create<PosCartState>((set, get) => ({
       cashSessionId,
       customerId: customer?.id,
       clientOperationId: clientOpId,
+      quotationId: sourceQuotationId || undefined,
       cartDiscountAmount,
       items: items.map((i) => ({
         variantId: i.variant.id,
@@ -323,6 +377,7 @@ export const usePosCartStore = create<PosCartState>((set, get) => ({
         unitPrice: i.unitPrice,
         discountAmount: i.discountAmount,
         batchId: i.batchId,
+        quotationItemId: i.quotationItemId,
       })),
       payments,
     };

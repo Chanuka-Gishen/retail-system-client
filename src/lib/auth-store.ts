@@ -55,6 +55,7 @@ export interface RouteAccessRule {
 export const ROUTE_ACCESS_RULES: RouteAccessRule[] = [
   { prefix: '/pos', permissions: ['pos.sale.create', 'pos.session.open', 'pos.session.close', 'pos.return.process'] },
   { prefix: '/invoices', permissions: ['pos.sale.view', 'pos.sale.create', 'pos.return.process'] },
+  { prefix: '/quotations', permissions: ['pos.sale.view', 'pos.sale.create'] },
   { prefix: '/returns', permissions: ['pos.return.process', 'pos.sale.view'] },
   { prefix: '/reports', permissions: ['pos.sale.view', 'reports.branch.view', 'sales.reports.view', 'accounting.reports.view', 'purchasing.reports.view'] },
   { prefix: '/dashboard', permissions: [] },

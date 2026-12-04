@@ -1,7 +1,7 @@
-'use client';
+"use client";
 
-import React, { useEffect, useState, useMemo, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useEffect, useState, useMemo, useRef } from "react";
+import { useRouter } from "next/navigation";
 import {
   Barcode,
   Trash2,
@@ -31,56 +31,70 @@ import {
   PackagePlus,
   LayoutGrid,
   ShoppingBag,
-} from 'lucide-react';
-import { useAuthStore } from '../../lib/auth-store';
-import { usePosCartStore, CartLineItem } from '../../lib/pos-cart-store';
-import { posDb, CachedProduct, CachedVariant, CachedBatch, getVariantSellableStock, pullCatalogDelta, pushQueuedSync } from '../../lib/pos-db';
-import { apiClient } from '../../lib/api-client';
-import { TouchNumpad } from './components/TouchNumpad';
-import { HeldCartsModal, getStoredHeldCarts } from './components/HeldCartsModal';
-import { CashSessionModal, SessionModalView } from './components/CashSessionModal';
-import { CategoryTabs, CategoryItem } from './components/CategoryTabs';
-import { useHardwareStore } from '../../lib/hardware-store';
-import { HardwareSettingsModal } from '../../components/HardwareSettingsModal';
-import { CustomerReturnModal } from '../../components/CustomerReturnModal';
+} from "lucide-react";
+import { useAuthStore } from "../../lib/auth-store";
+import { usePosCartStore, CartLineItem } from "../../lib/pos-cart-store";
+import {
+  posDb,
+  CachedProduct,
+  CachedVariant,
+  CachedBatch,
+  getVariantSellableStock,
+  pullCatalogDelta,
+  pushQueuedSync,
+} from "../../lib/pos-db";
+import { apiClient } from "../../lib/api-client";
+import { TouchNumpad } from "./components/TouchNumpad";
+import {
+  HeldCartsModal,
+  getStoredHeldCarts,
+} from "./components/HeldCartsModal";
+import {
+  CashSessionModal,
+  SessionModalView,
+} from "./components/CashSessionModal";
+import { CategoryTabs, CategoryItem } from "./components/CategoryTabs";
+import { useHardwareStore } from "../../lib/hardware-store";
+import { HardwareSettingsModal } from "../../components/HardwareSettingsModal";
+import { CustomerReturnModal } from "../../components/CustomerReturnModal";
 
 // Helper to determine if a unit is weight/length/volume (fractional)
 function isDecimalUnit(unit?: string) {
   if (!unit) return false;
   const u = unit.toUpperCase().trim();
   return [
-    'KG',
-    'KGS',
-    'KILOGRAM',
-    'KILOGRAMS',
-    'G',
-    'GM',
-    'GRAM',
-    'GRAMS',
-    'M',
-    'MTR',
-    'METER',
-    'METERS',
-    'METRE',
-    'METRES',
-    'L',
-    'LTR',
-    'LITER',
-    'LITERS',
-    'LITRE',
-    'LITRES',
-    'ML',
-    'YARD',
-    'YARDS',
-    'FT',
-    'FEET',
-    'FOOT',
-    'LB',
-    'LBS',
-    'POUND',
-    'POUNDS',
-    'OZ',
-    'OUNCE',
+    "KG",
+    "KGS",
+    "KILOGRAM",
+    "KILOGRAMS",
+    "G",
+    "GM",
+    "GRAM",
+    "GRAMS",
+    "M",
+    "MTR",
+    "METER",
+    "METERS",
+    "METRE",
+    "METRES",
+    "L",
+    "LTR",
+    "LITER",
+    "LITERS",
+    "LITRE",
+    "LITRES",
+    "ML",
+    "YARD",
+    "YARDS",
+    "FT",
+    "FEET",
+    "FOOT",
+    "LB",
+    "LBS",
+    "POUND",
+    "POUNDS",
+    "OZ",
+    "OUNCE",
   ].includes(u);
 }
 
@@ -99,7 +113,8 @@ function CartQuantityControl({
 }) {
   const cart = usePosCartStore();
   const [localQty, setLocalQty] = useState(String(item.quantity));
-  const isDecimal = isDecimalUnit(item.product?.unit) || !Number.isInteger(item.quantity);
+  const isDecimal =
+    isDecimalUnit(item.product?.unit) || !Number.isInteger(item.quantity);
 
   useEffect(() => {
     setLocalQty(String(item.quantity));
@@ -144,7 +159,7 @@ function CartQuantityControl({
           type="button"
           onClick={() => handleStep(-step)}
           className="p-1 hover:bg-slate-800 text-slate-300 rounded transition"
-          title={`Reduce by ${step} ${item.product?.unit || ''}`}
+          title={`Reduce by ${step} ${item.product?.unit || ""}`}
         >
           <Minus className="w-3.5 h-3.5" />
         </button>
@@ -172,19 +187,19 @@ function CartQuantityControl({
             }}
             onBlur={() => commitQty(localQty)}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowDown') {
+              if (e.key === "ArrowDown") {
                 e.preventDefault();
                 commitQty(localQty);
                 onArrowNavigate?.(1);
                 return;
               }
-              if (e.key === 'ArrowUp') {
+              if (e.key === "ArrowUp") {
                 e.preventDefault();
                 commitQty(localQty);
                 onArrowNavigate?.(-1);
                 return;
               }
-              if (e.key === 'Enter') {
+              if (e.key === "Enter") {
                 commitQty(localQty);
                 (e.target as HTMLElement).blur();
               }
@@ -193,7 +208,7 @@ function CartQuantityControl({
             placeholder="0"
           />
           <span className="text-[10px] text-slate-400 uppercase font-semibold ml-1.5 min-w-[24px]">
-            {item.product?.unit || 'PCS'}
+            {item.product?.unit || "PCS"}
           </span>
         </div>
 
@@ -202,7 +217,11 @@ function CartQuantityControl({
           disabled={isAtMax}
           onClick={() => handleStep(step)}
           className="p-1 hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed text-slate-300 rounded transition"
-          title={isAtMax ? `Max available stock (${maxStock}) reached` : `Add ${step} ${item.product?.unit || ''}`}
+          title={
+            isAtMax
+              ? `Max available stock (${maxStock}) reached`
+              : `Add ${step} ${item.product?.unit || ""}`
+          }
         >
           <Plus className="w-3.5 h-3.5" />
         </button>
@@ -217,9 +236,11 @@ function CartQuantityControl({
               key={preset}
               type="button"
               disabled={maxStock > 0 && preset > maxStock}
-              onClick={() => cart.updateQuantity(item.variant.id, clampQty(preset))}
+              onClick={() =>
+                cart.updateQuantity(item.variant.id, clampQty(preset))
+              }
               className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed text-emerald-300 border border-slate-750 transition"
-              title={`Set quantity to ${preset} ${item.product?.unit || ''}`}
+              title={`Set quantity to ${preset} ${item.product?.unit || ""}`}
             >
               {preset}
             </button>
@@ -260,39 +281,54 @@ export default function PosTerminalPage() {
 
   const [products, setProducts] = useState<CachedProduct[]>([]);
   const [variants, setVariants] = useState<CachedVariant[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState("");
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
-  const [cashTenderInput, setCashTenderInput] = useState('');
-  const [cardTenderInput, setCardTenderInput] = useState('');
-  const [cardRefInput, setCardRefInput] = useState('');
+  const [cashTenderInput, setCashTenderInput] = useState("");
+  const [cardTenderInput, setCardTenderInput] = useState("");
+  const [cardRefInput, setCardRefInput] = useState("");
   const [isOnline, setIsOnline] = useState(true);
-  const [syncFeedback, setSyncFeedback] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [syncFeedback, setSyncFeedback] = useState<{
+    text: string;
+    type: "success" | "error";
+  } | null>(null);
 
   // Customer Return & Exchange Voucher states
-  const [isCustomerReturnModalOpen, setIsCustomerReturnModalOpen] = useState(false);
-  const [voucherInput, setVoucherInput] = useState('');
+  const [isCustomerReturnModalOpen, setIsCustomerReturnModalOpen] =
+    useState(false);
+  const [voucherInput, setVoucherInput] = useState("");
   const [isVerifyingVoucher, setIsVerifyingVoucher] = useState(false);
   const [voucherError, setVoucherError] = useState<string | null>(null);
   const [verifiedVoucher, setVerifiedVoucher] = useState<any | null>(null);
 
   // Bill Custom Discount Modal state
   const [isBillDiscountModalOpen, setIsBillDiscountModalOpen] = useState(false);
-  const [billDiscountType, setBillDiscountType] = useState<'PERCENT' | 'FIXED'>('FIXED');
-  const [billDiscountInput, setBillDiscountInput] = useState('');
+  const [billDiscountType, setBillDiscountType] = useState<"PERCENT" | "FIXED">(
+    "FIXED",
+  );
+  const [billDiscountInput, setBillDiscountInput] = useState("");
 
   // Line Item Discount Modal state
-  const [selectedItemForDiscount, setSelectedItemForDiscount] = useState<CartLineItem | null>(null);
-  const [lineDiscountType, setLineDiscountType] = useState<'PERCENT' | 'FIXED'>('FIXED');
-  const [lineDiscountInput, setLineDiscountInput] = useState('');
+  const [selectedItemForDiscount, setSelectedItemForDiscount] =
+    useState<CartLineItem | null>(null);
+  const [lineDiscountType, setLineDiscountType] = useState<"PERCENT" | "FIXED">(
+    "FIXED",
+  );
+  const [lineDiscountInput, setLineDiscountInput] = useState("");
 
   // Batch Selection Modal state
-  const [selectedVariantForBatch, setSelectedVariantForBatch] = useState<CachedVariant | null>(null);
+  const [selectedVariantForBatch, setSelectedVariantForBatch] =
+    useState<CachedVariant | null>(null);
 
   // Cash Session Modal state
   const [isSessionModalOpen, setIsSessionModalOpen] = useState(false);
-  const [sessionModalView, setSessionModalView] = useState<SessionModalView>('OPEN_SHIFT');
-  const [activeSessionSummary, setActiveSessionSummary] = useState<{ id: string; expectedDrawerCash: number; openingFloat: number } | null>(null);
+  const [sessionModalView, setSessionModalView] =
+    useState<SessionModalView>("OPEN_SHIFT");
+  const [activeSessionSummary, setActiveSessionSummary] = useState<{
+    id: string;
+    expectedDrawerCash: number;
+    openingFloat: number;
+  } | null>(null);
 
   // Held Carts Modal state
   const [isHeldCartsModalOpen, setIsHeldCartsModalOpen] = useState(false);
@@ -304,22 +340,29 @@ export default function PosTerminalPage() {
 
   // Categories Fast-Pick state
   const [categories, setCategories] = useState<CategoryItem[]>([]);
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
+    null,
+  );
 
   // On-screen touch keypad toggle in payment modal
   const [showNumpad, setShowNumpad] = useState(true);
 
   // Customer Search & Quick Register states in POS Cart
-  const [customerMode, setCustomerMode] = useState<'UNSELECTED' | 'WALK_IN' | 'REGISTERED'>('UNSELECTED');
-  const [customerSearch, setCustomerSearch] = useState('');
+  const [customerMode, setCustomerMode] = useState<
+    "UNSELECTED" | "WALK_IN" | "REGISTERED"
+  >("UNSELECTED");
+  const [customerSearch, setCustomerSearch] = useState("");
   const [customerResults, setCustomerResults] = useState<any[]>([]);
   const [highlightedCustomerIdx, setHighlightedCustomerIdx] = useState(0);
   const [isSearchingCustomers, setIsSearchingCustomers] = useState(false);
-  const [customerSearchError, setCustomerSearchError] = useState<string | null>(null);
-  const [isQuickCustomerModalOpen, setIsQuickCustomerModalOpen] = useState(false);
-  const [quickCustName, setQuickCustName] = useState('');
-  const [quickCustPhone, setQuickCustPhone] = useState('');
-  const [quickCustEmail, setQuickCustEmail] = useState('');
+  const [customerSearchError, setCustomerSearchError] = useState<string | null>(
+    null,
+  );
+  const [isQuickCustomerModalOpen, setIsQuickCustomerModalOpen] =
+    useState(false);
+  const [quickCustName, setQuickCustName] = useState("");
+  const [quickCustPhone, setQuickCustPhone] = useState("");
+  const [quickCustEmail, setQuickCustEmail] = useState("");
   const [quickCustError, setQuickCustError] = useState<string | null>(null);
   const [isRegisteringCustomer, setIsRegisteringCustomer] = useState(false);
 
@@ -333,18 +376,35 @@ export default function PosTerminalPage() {
   // Cart keyboard navigation, product picker modal & payment extras
   const [selectedCartIndex, setSelectedCartIndex] = useState<number>(-1);
   const [isProductPickerOpen, setIsProductPickerOpen] = useState(false);
-  const [pickerSearchQuery, setPickerSearchQuery] = useState('');
+  const [pickerSearchQuery, setPickerSearchQuery] = useState("");
   const [focusedPickerIndex, setFocusedPickerIndex] = useState(0);
   const [stagedPicks, setStagedPicks] = useState<
-    { variant: CachedVariant; product: CachedProduct; batch?: CachedBatch; quantity: number }[]
+    {
+      variant: CachedVariant;
+      product: CachedProduct;
+      batch?: CachedBatch;
+      quantity: number;
+    }[]
   >([]);
   const pickerSearchInputRef = useRef<HTMLInputElement>(null);
   const pickerGridRef = useRef<HTMLDivElement>(null);
   const pickerCardRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const confirmPicksButtonRef = useRef<HTMLButtonElement>(null);
-  const [loyaltyPointsInput, setLoyaltyPointsInput] = useState('');
-  const [creditTenderInput, setCreditTenderInput] = useState('');
-  const [paymentModalError, setPaymentModalError] = useState<string | null>(null);
+  const [loyaltyPointsInput, setLoyaltyPointsInput] = useState("");
+  const [creditTenderInput, setCreditTenderInput] = useState("");
+  const [paymentModalError, setPaymentModalError] = useState<string | null>(
+    null,
+  );
+  const [isSaveQuotationModalOpen, setIsSaveQuotationModalOpen] =
+    useState(false);
+  const [quotationValidUntil, setQuotationValidUntil] = useState(
+    new Date(Date.now() + 7 * 86400000).toISOString().split("T")[0],
+  );
+  const [quotationNotes, setQuotationNotes] = useState("");
+  const [isSavingQuotation, setIsSavingQuotation] = useState(false);
+  const [quotationSaveError, setQuotationSaveError] = useState<string | null>(
+    null,
+  );
   const qtyInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const customerSearchInputRef = useRef<HTMLInputElement>(null);
 
@@ -356,17 +416,19 @@ export default function PosTerminalPage() {
         if (sess && sess.id) {
           setActiveSessionSummary({
             id: sess.id,
-            expectedDrawerCash: sess.expectedDrawerCash ?? sess.openingFloat ?? 0,
+            expectedDrawerCash:
+              sess.expectedDrawerCash ?? sess.openingFloat ?? 0,
             openingFloat: sess.openingFloat ?? 0,
           });
         }
       } else {
-        const active = await apiClient<any>('/pos/sessions/active');
+        const active = await apiClient<any>("/pos/sessions/active");
         if (active && active.id) {
           useAuthStore.getState().setCashSession(active.id);
           setActiveSessionSummary({
             id: active.id,
-            expectedDrawerCash: active.expectedDrawerCash ?? active.openingFloat ?? 0,
+            expectedDrawerCash:
+              active.expectedDrawerCash ?? active.openingFloat ?? 0,
             openingFloat: active.openingFloat ?? 0,
           });
         } else {
@@ -381,7 +443,7 @@ export default function PosTerminalPage() {
   // Redirect to login if not authenticated
   useEffect(() => {
     if (!isAuthenticated) {
-      router.push('/login');
+      router.push("/login");
     }
   }, [isAuthenticated, router]);
 
@@ -390,18 +452,18 @@ export default function PosTerminalPage() {
     const ensureBranchAndTerminal = async () => {
       if (!useAuthStore.getState().branch?.id && isAuthenticated) {
         try {
-          const branches = await apiClient<any[]>('/merchant/branches');
+          const branches = await apiClient<any[]>("/merchant/branches");
           if (branches && branches.length > 0) {
             useAuthStore.getState().setBranch(branches[0]);
           }
         } catch (e) {
-          console.warn('Failed to auto-load branch for POS:', e);
+          console.warn("Failed to auto-load branch for POS:", e);
         }
       }
 
       if (!useAuthStore.getState().posTerminalId && isAuthenticated) {
         try {
-          const terminalsRes = await apiClient<any>('/pos/terminals');
+          const terminalsRes = await apiClient<any>("/pos/terminals");
           const termList = terminalsRes?.items || terminalsRes || [];
           if (termList && termList.length > 0) {
             useAuthStore.getState().setTerminal(termList[0].id);
@@ -429,18 +491,18 @@ export default function PosTerminalPage() {
       if (pushRes.syncedSales > 0) {
         setSyncFeedback({
           text: `Successfully synchronized ${pushRes.syncedSales} offline sale(s)!`,
-          type: 'success',
+          type: "success",
         });
       } else if (pushRes.failedSales > 0) {
         setSyncFeedback({
-          text: `Sync incomplete: ${pushRes.errors[0] || 'Validation error'}`,
-          type: 'error',
+          text: `Sync incomplete: ${pushRes.errors[0] || "Validation error"}`,
+          type: "error",
         });
       }
     } catch (e: any) {
       setSyncFeedback({
-        text: `Sync error: ${e.message || 'Server unreachable'}`,
-        type: 'error',
+        text: `Sync error: ${e.message || "Server unreachable"}`,
+        type: "error",
       });
     } finally {
       setTimeout(() => setSyncFeedback(null), 4000);
@@ -456,8 +518,8 @@ export default function PosTerminalPage() {
     };
     const onOffline = () => setIsOnline(false);
 
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
 
     // Initial load from Dexie cache & background delta sync
     const loadCatalog = async () => {
@@ -466,7 +528,7 @@ export default function PosTerminalPage() {
           await pullCatalogDelta();
         }
       } catch (e) {
-        console.warn('Catalog delta pre-sync error:', e);
+        console.warn("Catalog delta pre-sync error:", e);
       }
 
       const prods = await posDb.products.toArray();
@@ -477,7 +539,7 @@ export default function PosTerminalPage() {
 
     const loadCategories = async () => {
       try {
-        const catsRes = await apiClient<any>('/catalog/categories');
+        const catsRes = await apiClient<any>("/catalog/categories");
         const list = Array.isArray(catsRes) ? catsRes : catsRes?.items || [];
         if (list.length > 0) {
           setCategories(list.filter((c: any) => c.isActive !== false));
@@ -486,9 +548,11 @@ export default function PosTerminalPage() {
       } catch {
         // Fallback to cached delta categories below
       }
-      if (typeof window !== 'undefined') {
+      if (typeof window !== "undefined") {
         try {
-          const cached = JSON.parse(localStorage.getItem('pos_cached_categories') || '[]');
+          const cached = JSON.parse(
+            localStorage.getItem("pos_cached_categories") || "[]",
+          );
           if (Array.isArray(cached) && cached.length > 0) {
             setCategories(cached.filter((c: any) => c.isActive !== false));
           }
@@ -507,35 +571,37 @@ export default function PosTerminalPage() {
     loadActiveSessionSummary();
     setHeldCartsCount(getStoredHeldCarts().length);
 
-    apiClient<any>('/merchant/settings')
+    apiClient<any>("/merchant/settings")
       .then((s) => {
         if (s) {
           setMerchantSettings({
             loyaltyPointValue: Number(s.loyaltyPointValue ?? 1),
             loyaltyEarnAmount: Number(s.loyaltyEarnAmount ?? 100),
-            exchangeVoucherExpiryHours: Number(s.exchangeVoucherExpiryHours ?? 24),
+            exchangeVoucherExpiryHours: Number(
+              s.exchangeVoucherExpiryHours ?? 24,
+            ),
           });
         }
       })
       .catch(() => {});
 
     return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
     };
   }, []);
 
   // Sync customerMode if cart already has an attached customer or restored held items
   useEffect(() => {
     if (cart.customer) {
-      setCustomerMode('REGISTERED');
-    } else if (cart.items.length > 0 && customerMode === 'UNSELECTED') {
-      setCustomerMode('WALK_IN');
+      setCustomerMode("REGISTERED");
+    } else if (cart.items.length > 0 && customerMode === "UNSELECTED") {
+      setCustomerMode("WALK_IN");
     }
   }, [cart.customer, cart.items.length, customerMode]);
 
   const getCartItemKey = (item: CartLineItem) =>
-    item.variant.id + (item.batchId ? `-${item.batchId}` : '');
+    item.variant.id + (item.batchId ? `-${item.batchId}` : "");
 
   const focusCartIndex = (idx: number) => {
     if (cart.items.length === 0) return;
@@ -564,52 +630,60 @@ export default function PosTerminalPage() {
         isSessionModalOpen ||
         isHeldCartsModalOpen ||
         isHardwareModalOpen ||
-        isQuickCustomerModalOpen
+        isQuickCustomerModalOpen ||
+        isSaveQuotationModalOpen
       ) {
         return;
       }
 
-      if (e.key === 'F2' && !isProductPickerOpen) {
+      if (e.key === "F2" && !isProductPickerOpen) {
         e.preventDefault();
         handleOpenProductPicker();
         return;
       }
 
       if (isProductPickerOpen) {
-        if (e.key === 'Escape') {
+        if (e.key === "Escape") {
           setIsProductPickerOpen(false);
           return;
         }
-        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && stagedPicks.length > 0) {
+        if (
+          (e.ctrlKey || e.metaKey) &&
+          e.key === "Enter" &&
+          stagedPicks.length > 0
+        ) {
           e.preventDefault();
           handleConfirmStagedPicks();
         }
         return;
       }
 
-      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
       if (cart.items.length === 0) return;
 
       const active = document.activeElement as HTMLElement | null;
       if (active) {
-        if (active.dataset?.cartQty === 'true') return; // handled inside CartQuantityControl
+        if (active.dataset?.cartQty === "true") return; // handled inside CartQuantityControl
         const tag = active.tagName;
-        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       }
 
       e.preventDefault();
-      const delta = e.key === 'ArrowDown' ? 1 : -1;
+      const delta = e.key === "ArrowDown" ? 1 : -1;
       const next =
         selectedCartIndex === -1
           ? delta > 0
             ? 0
             : cart.items.length - 1
-          : Math.max(0, Math.min(selectedCartIndex + delta, cart.items.length - 1));
+          : Math.max(
+              0,
+              Math.min(selectedCartIndex + delta, cart.items.length - 1),
+            );
       focusCartIndex(next);
     };
 
-    window.addEventListener('keydown', onWindowKeyDown);
-    return () => window.removeEventListener('keydown', onWindowKeyDown);
+    window.addEventListener("keydown", onWindowKeyDown);
+    return () => window.removeEventListener("keydown", onWindowKeyDown);
   }, [
     cart.items,
     cart.customer,
@@ -617,6 +691,7 @@ export default function PosTerminalPage() {
     selectedCartIndex,
     stagedPicks,
     isProductPickerOpen,
+    isSaveQuotationModalOpen,
     isPaymentModalOpen,
     isReceiptModalOpen,
     isCustomerReturnModalOpen,
@@ -644,7 +719,7 @@ export default function PosTerminalPage() {
 
     return list.filter((v) => {
       const prod = products.find((p) => p.id === v.productId);
-      const prodName = prod?.name.toLowerCase() || '';
+      const prodName = prod?.name.toLowerCase() || "";
       return (
         v.sku.toLowerCase().includes(q) ||
         v.variantName.toLowerCase().includes(q) ||
@@ -664,8 +739,8 @@ export default function PosTerminalPage() {
       creditLimit: Number(c.creditLimit || 0),
       outstandingBalance: Number(c.outstandingBalance || 0),
     });
-    setCustomerMode('REGISTERED');
-    setCustomerSearch('');
+    setCustomerMode("REGISTERED");
+    setCustomerSearch("");
     setCustomerResults([]);
     setHighlightedCustomerIdx(0);
   };
@@ -683,20 +758,22 @@ export default function PosTerminalPage() {
 
     setIsSearchingCustomers(true);
     try {
-      const q = new URLSearchParams({ search: trimmed, limit: '8' });
+      const q = new URLSearchParams({ search: trimmed, limit: "8" });
       const res = await apiClient<any>(`/customers?${q.toString()}`);
       const list = res?.items || (Array.isArray(res) ? res : []);
       setCustomerResults(list);
       setHighlightedCustomerIdx(0);
       // Auto-attach on exact 10-digit mobile match if single exact hit
       if (/^\d{10}$/.test(trimmed)) {
-        const exact = list.find((c: any) => (c.phone || '').replace(/\D/g, '') === trimmed);
+        const exact = list.find(
+          (c: any) => (c.phone || "").replace(/\D/g, "") === trimmed,
+        );
         if (exact && list.length === 1) {
           attachSelectedCustomer(exact);
         }
       }
     } catch (err: any) {
-      setCustomerSearchError(err.message || 'Customer search failed');
+      setCustomerSearchError(err.message || "Customer search failed");
     } finally {
       setIsSearchingCustomers(false);
     }
@@ -706,15 +783,17 @@ export default function PosTerminalPage() {
     e.preventDefault();
     const cleanedPhone = quickCustPhone.trim();
     if (!/^\d{10}$/.test(cleanedPhone)) {
-      setQuickCustError('Mobile phone number is required and must be exactly 10 digits (e.g. 0771234567).');
+      setQuickCustError(
+        "Mobile phone number is required and must be exactly 10 digits (e.g. 0771234567).",
+      );
       return;
     }
 
     setIsRegisteringCustomer(true);
     setQuickCustError(null);
     try {
-      const created = await apiClient<any>('/customers', {
-        method: 'POST',
+      const created = await apiClient<any>("/customers", {
+        method: "POST",
         body: {
           name: quickCustName.trim(),
           phone: cleanedPhone,
@@ -724,28 +803,37 @@ export default function PosTerminalPage() {
       });
       attachSelectedCustomer(created);
       setIsQuickCustomerModalOpen(false);
-      setQuickCustName('');
-      setQuickCustPhone('');
-      setQuickCustEmail('');
-      setSyncFeedback({ text: `Customer "${created.name}" (${created.phone}) attached to cart.`, type: 'success' });
+      setQuickCustName("");
+      setQuickCustPhone("");
+      setQuickCustEmail("");
+      setSyncFeedback({
+        text: `Customer "${created.name}" (${created.phone}) attached to cart.`,
+        type: "success",
+      });
       setTimeout(() => setSyncFeedback(null), 3500);
     } catch (err: any) {
-      setQuickCustError(err.message || 'Failed to register customer');
+      setQuickCustError(err.message || "Failed to register customer");
     } finally {
       setIsRegisteringCustomer(false);
     }
   };
 
-  const showPosNotice = (text: string, type: 'success' | 'error' = 'error') => {
+  const showPosNotice = (text: string, type: "success" | "error" = "error") => {
     setSyncFeedback({ text, type });
     setTimeout(() => setSyncFeedback(null), 4000);
   };
 
   const requireCustomerModeSelected = (): boolean => {
-    if (cart.customer || customerMode === 'WALK_IN' || customerMode === 'REGISTERED') {
+    if (
+      cart.customer ||
+      customerMode === "WALK_IN" ||
+      customerMode === "REGISTERED"
+    ) {
       return true;
     }
-    showPosNotice('Please choose "Walk-in Customer" or select a Registered Customer before adding items.');
+    showPosNotice(
+      'Please choose "Walk-in Customer" or select a Registered Customer before adding items.',
+    );
     customerSearchInputRef.current?.focus();
     return false;
   };
@@ -759,12 +847,12 @@ export default function PosTerminalPage() {
     let targetQuery = searchQuery.trim();
     let qty = 1;
 
-    if (targetQuery.includes('*')) {
-      const parts = targetQuery.split('*');
-      const parsedQty = parseFloat(parts[0] || '1');
+    if (targetQuery.includes("*")) {
+      const parts = targetQuery.split("*");
+      const parsedQty = parseFloat(parts[0] || "1");
       if (!isNaN(parsedQty) && parsedQty > 0) {
         qty = parsedQty;
-        targetQuery = parts.slice(1).join('*').trim();
+        targetQuery = parts.slice(1).join("*").trim();
       }
     }
 
@@ -775,12 +863,12 @@ export default function PosTerminalPage() {
     );
 
     if (match) {
-      const { availableQty, isOutOfStock, allExpired } = getVariantSellableStock(
-        match,
-        branch?.defaultWarehouseId,
-      );
+      const { availableQty, isOutOfStock, allExpired } =
+        getVariantSellableStock(match, branch?.defaultWarehouseId);
       if (allExpired) {
-        showPosNotice(`Cannot add "${match.sku}": All available stock batches have expired.`);
+        showPosNotice(
+          `Cannot add "${match.sku}": All available stock batches have expired.`,
+        );
         return;
       }
       if (isOutOfStock) {
@@ -791,24 +879,27 @@ export default function PosTerminalPage() {
         .filter((i) => i.variant.id === match.id)
         .reduce((sum, i) => sum + i.quantity, 0);
       if (inCartQty + qty > availableQty) {
-        showPosNotice(`Insufficient stock for "${match.sku}": Only ${availableQty} available.`);
+        showPosNotice(
+          `Insufficient stock for "${match.sku}": Only ${availableQty} available.`,
+        );
         return;
       }
 
       const prod = products.find((p) => p.id === match.productId);
       if (prod) {
         cart.addItem(match, prod, qty);
-        setSearchQuery('');
+        setSearchQuery("");
       }
     }
   };
 
-  const handleProductClick = (variant: CachedVariant, chosenBatch?: CachedBatch) => {
+  const handleProductClick = (
+    variant: CachedVariant,
+    chosenBatch?: CachedBatch,
+  ) => {
     if (!requireCustomerModeSelected()) return;
-    const { availableQty, isOutOfStock, allExpired, nonExpiredBatches } = getVariantSellableStock(
-      variant,
-      branch?.defaultWarehouseId,
-    );
+    const { availableQty, isOutOfStock, allExpired, nonExpiredBatches } =
+      getVariantSellableStock(variant, branch?.defaultWarehouseId);
 
     if (allExpired) {
       showPosNotice(`Cannot sell "${variant.sku}": All batches have expired!`);
@@ -821,10 +912,14 @@ export default function PosTerminalPage() {
 
     if (chosenBatch) {
       const inBatchCart = cart.items
-        .filter((i) => i.variant.id === variant.id && i.batchId === chosenBatch.id)
+        .filter(
+          (i) => i.variant.id === variant.id && i.batchId === chosenBatch.id,
+        )
         .reduce((sum, i) => sum + i.quantity, 0);
       if (inBatchCart + 1 > Number(chosenBatch.quantityOnHand || 0)) {
-        showPosNotice(`Batch #${chosenBatch.batchNumber} only has ${chosenBatch.quantityOnHand} in stock.`);
+        showPosNotice(
+          `Batch #${chosenBatch.batchNumber} only has ${chosenBatch.quantityOnHand} in stock.`,
+        );
         return;
       }
     } else {
@@ -832,11 +927,15 @@ export default function PosTerminalPage() {
         .filter((i) => i.variant.id === variant.id)
         .reduce((sum, i) => sum + i.quantity, 0);
       if (inCartQty + 1 > availableQty) {
-        showPosNotice(`Cannot add more "${variant.sku}": Only ${availableQty} in stock.`);
+        showPosNotice(
+          `Cannot add more "${variant.sku}": Only ${availableQty} in stock.`,
+        );
         return;
       }
 
-      const uniquePrices = new Set(nonExpiredBatches.map((b) => b.sellingPrice));
+      const uniquePrices = new Set(
+        nonExpiredBatches.map((b) => b.sellingPrice),
+      );
       if (nonExpiredBatches.length > 1 && uniquePrices.size > 1) {
         setSelectedVariantForBatch(variant);
         return;
@@ -850,22 +949,25 @@ export default function PosTerminalPage() {
   };
 
   const getPickerColumns = (): number => {
-    if (!pickerGridRef.current || typeof window === 'undefined') return 5;
+    if (!pickerGridRef.current || typeof window === "undefined") return 5;
     const cols = window
       .getComputedStyle(pickerGridRef.current)
-      .gridTemplateColumns.split(' ')
+      .gridTemplateColumns.split(" ")
       .filter(Boolean).length;
     return cols > 0 ? cols : 5;
   };
 
   const focusPickerCard = (idx: number) => {
     if (filteredPickerVariants.length === 0) return;
-    const bounded = Math.max(0, Math.min(idx, filteredPickerVariants.length - 1));
+    const bounded = Math.max(
+      0,
+      Math.min(idx, filteredPickerVariants.length - 1),
+    );
     setFocusedPickerIndex(bounded);
     const el = pickerCardRefs.current[bounded];
     if (el) {
       el.focus({ preventScroll: false });
-      el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      el.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
   };
 
@@ -877,7 +979,7 @@ export default function PosTerminalPage() {
 
   const handleOpenProductPicker = () => {
     if (!requireCustomerModeSelected()) return;
-    setPickerSearchQuery('');
+    setPickerSearchQuery("");
     setSelectedCategoryId(null);
     setFocusedPickerIndex(0);
     setStagedPicks([]);
@@ -886,13 +988,14 @@ export default function PosTerminalPage() {
   };
 
   const getPickKey = (variantId: string, batchId?: string) =>
-    variantId + (batchId ? `-${batchId}` : '');
+    variantId + (batchId ? `-${batchId}` : "");
 
-  const handleStageProductPick = (variant: CachedVariant, chosenBatch?: CachedBatch) => {
-    const { availableQty, isOutOfStock, allExpired, nonExpiredBatches } = getVariantSellableStock(
-      variant,
-      branch?.defaultWarehouseId,
-    );
+  const handleStageProductPick = (
+    variant: CachedVariant,
+    chosenBatch?: CachedBatch,
+  ) => {
+    const { availableQty, isOutOfStock, allExpired, nonExpiredBatches } =
+      getVariantSellableStock(variant, branch?.defaultWarehouseId);
 
     if (allExpired) {
       showPosNotice(`Cannot sell "${variant.sku}": All batches have expired!`);
@@ -905,13 +1008,22 @@ export default function PosTerminalPage() {
 
     if (chosenBatch) {
       const inCartBatch = cart.items
-        .filter((i) => i.variant.id === variant.id && i.batchId === chosenBatch.id)
+        .filter(
+          (i) => i.variant.id === variant.id && i.batchId === chosenBatch.id,
+        )
         .reduce((sum, i) => sum + i.quantity, 0);
       const stagedBatch = stagedPicks
-        .filter((p) => p.variant.id === variant.id && p.batch?.id === chosenBatch.id)
+        .filter(
+          (p) => p.variant.id === variant.id && p.batch?.id === chosenBatch.id,
+        )
         .reduce((sum, p) => sum + p.quantity, 0);
-      if (inCartBatch + stagedBatch + 1 > Number(chosenBatch.quantityOnHand || 0)) {
-        showPosNotice(`Batch #${chosenBatch.batchNumber} only has ${chosenBatch.quantityOnHand} in stock.`);
+      if (
+        inCartBatch + stagedBatch + 1 >
+        Number(chosenBatch.quantityOnHand || 0)
+      ) {
+        showPosNotice(
+          `Batch #${chosenBatch.batchNumber} only has ${chosenBatch.quantityOnHand} in stock.`,
+        );
         return;
       }
     } else {
@@ -922,11 +1034,15 @@ export default function PosTerminalPage() {
         .filter((p) => p.variant.id === variant.id)
         .reduce((sum, p) => sum + p.quantity, 0);
       if (inCartQty + stagedVariantQty + 1 > availableQty) {
-        showPosNotice(`Cannot select more "${variant.sku}": Only ${availableQty} in stock.`);
+        showPosNotice(
+          `Cannot select more "${variant.sku}": Only ${availableQty} in stock.`,
+        );
         return;
       }
 
-      const uniquePrices = new Set(nonExpiredBatches.map((b) => b.sellingPrice));
+      const uniquePrices = new Set(
+        nonExpiredBatches.map((b) => b.sellingPrice),
+      );
       if (nonExpiredBatches.length > 1 && uniquePrices.size > 1) {
         setSelectedVariantForBatch(variant);
         return;
@@ -938,47 +1054,76 @@ export default function PosTerminalPage() {
 
     const targetKey = getPickKey(variant.id, chosenBatch?.id);
     setStagedPicks((prev) => {
-      const idx = prev.findIndex((p) => getPickKey(p.variant.id, p.batch?.id) === targetKey);
+      const idx = prev.findIndex(
+        (p) => getPickKey(p.variant.id, p.batch?.id) === targetKey,
+      );
       if (idx >= 0) {
-        return prev.map((p, i) => (i === idx ? { ...p, quantity: p.quantity + 1 } : p));
+        return prev.map((p, i) =>
+          i === idx ? { ...p, quantity: p.quantity + 1 } : p,
+        );
       }
-      return [...prev, { variant, product: prod, batch: chosenBatch, quantity: 1 }];
+      return [
+        ...prev,
+        { variant, product: prod, batch: chosenBatch, quantity: 1 },
+      ];
     });
   };
 
-  const handleUpdateStagedQty = (variantId: string, batchId: string | undefined, delta: number) => {
+  const handleUpdateStagedQty = (
+    variantId: string,
+    batchId: string | undefined,
+    delta: number,
+  ) => {
     const key = getPickKey(variantId, batchId);
-    setStagedPicks((prev) =>
-      prev
-        .map((p) => {
-          if (getPickKey(p.variant.id, p.batch?.id) !== key) return p;
-          const next = p.quantity + delta;
-          if (next <= 0) return null;
-          if (delta > 0) {
-            const { availableQty } = getVariantSellableStock(p.variant, branch?.defaultWarehouseId);
-            const maxAllowed = p.batch ? Number(p.batch.quantityOnHand || 0) : availableQty;
-            const inCartQty = cart.items
-              .filter((i) => i.variant.id === variantId && (!p.batch || i.batchId === p.batch.id))
-              .reduce((sum, i) => sum + i.quantity, 0);
-            const otherStaged = p.batch
-              ? 0
-              : prev
-                  .filter((o) => o.variant.id === variantId && o.batch?.id !== p.batch?.id)
-                  .reduce((sum, o) => sum + o.quantity, 0);
-            if (inCartQty + otherStaged + next > maxAllowed) {
-              showPosNotice(`Max stock (${maxAllowed}) reached for "${p.variant.sku}".`);
-              return p;
+    setStagedPicks(
+      (prev) =>
+        prev
+          .map((p) => {
+            if (getPickKey(p.variant.id, p.batch?.id) !== key) return p;
+            const next = p.quantity + delta;
+            if (next <= 0) return null;
+            if (delta > 0) {
+              const { availableQty } = getVariantSellableStock(
+                p.variant,
+                branch?.defaultWarehouseId,
+              );
+              const maxAllowed = p.batch
+                ? Number(p.batch.quantityOnHand || 0)
+                : availableQty;
+              const inCartQty = cart.items
+                .filter(
+                  (i) =>
+                    i.variant.id === variantId &&
+                    (!p.batch || i.batchId === p.batch.id),
+                )
+                .reduce((sum, i) => sum + i.quantity, 0);
+              const otherStaged = p.batch
+                ? 0
+                : prev
+                    .filter(
+                      (o) =>
+                        o.variant.id === variantId &&
+                        o.batch?.id !== p.batch?.id,
+                    )
+                    .reduce((sum, o) => sum + o.quantity, 0);
+              if (inCartQty + otherStaged + next > maxAllowed) {
+                showPosNotice(
+                  `Max stock (${maxAllowed}) reached for "${p.variant.sku}".`,
+                );
+                return p;
+              }
             }
-          }
-          return { ...p, quantity: next };
-        })
-        .filter(Boolean) as typeof prev,
+            return { ...p, quantity: next };
+          })
+          .filter(Boolean) as typeof prev,
     );
   };
 
   const handleRemoveStagedPick = (variantId: string, batchId?: string) => {
     const key = getPickKey(variantId, batchId);
-    setStagedPicks((prev) => prev.filter((p) => getPickKey(p.variant.id, p.batch?.id) !== key));
+    setStagedPicks((prev) =>
+      prev.filter((p) => getPickKey(p.variant.id, p.batch?.id) !== key),
+    );
   };
 
   const handleConfirmStagedPicks = () => {
@@ -1002,20 +1147,24 @@ export default function PosTerminalPage() {
   useEffect(() => {
     if (!isPaymentModalOpen) return;
     const rem = Math.max(0, Math.round(balanceDue * 100) / 100);
-    setCashTenderInput(rem > 0 ? rem.toFixed(2) : '');
-    setCardTenderInput(rem > 0 ? rem.toFixed(2) : '');
-    setCreditTenderInput(rem > 0 ? rem.toFixed(2) : '');
-    setLoyaltyPointsInput('');
+    setCashTenderInput(rem > 0 ? rem.toFixed(2) : "");
+    setCardTenderInput(rem > 0 ? rem.toFixed(2) : "");
+    setCreditTenderInput(rem > 0 ? rem.toFixed(2) : "");
+    setLoyaltyPointsInput("");
   }, [isPaymentModalOpen, balanceDue]);
 
   // Payment modal triggers
   const handleOpenPayment = () => {
     if (cart.items.length === 0) return;
     setPaymentModalError(null);
-    setCashTenderInput(balanceDue > 0 ? balanceDue.toFixed(2) : grandTotal.toFixed(2));
-    setCardTenderInput(balanceDue > 0 ? balanceDue.toFixed(2) : grandTotal.toFixed(2));
-    setCreditTenderInput(balanceDue > 0 ? balanceDue.toFixed(2) : '');
-    setLoyaltyPointsInput('');
+    setCashTenderInput(
+      balanceDue > 0 ? balanceDue.toFixed(2) : grandTotal.toFixed(2),
+    );
+    setCardTenderInput(
+      balanceDue > 0 ? balanceDue.toFixed(2) : grandTotal.toFixed(2),
+    );
+    setCreditTenderInput(balanceDue > 0 ? balanceDue.toFixed(2) : "");
+    setLoyaltyPointsInput("");
     setIsPaymentModalOpen(true);
   };
 
@@ -1023,7 +1172,10 @@ export default function PosTerminalPage() {
     setPaymentModalError(null);
     const amt = parseFloat(cashTenderInput);
     if (!isNaN(amt) && amt > 0) {
-      cart.addPayment({ tenderType: 'CASH', amount: Math.round(amt * 100) / 100 });
+      cart.addPayment({
+        tenderType: "CASH",
+        amount: Math.round(amt * 100) / 100,
+      });
     }
   };
 
@@ -1032,11 +1184,11 @@ export default function PosTerminalPage() {
     const amt = parseFloat(cardTenderInput);
     if (!isNaN(amt) && amt > 0) {
       cart.addPayment({
-        tenderType: 'CARD',
+        tenderType: "CARD",
         amount: Math.round(amt * 100) / 100,
         referenceNumber: cardRefInput.trim() || undefined,
       });
-      setCardRefInput('');
+      setCardRefInput("");
     }
   };
 
@@ -1045,21 +1197,28 @@ export default function PosTerminalPage() {
     const limit = Number(cart.customer.creditLimit || 0);
     const outstanding = Number(cart.customer.outstandingBalance || 0);
     const alreadyInCart = cart.payments
-      .filter((p) => p.tenderType === 'CREDIT')
+      .filter((p) => p.tenderType === "CREDIT")
       .reduce((s, p) => s + Number(p.amount || 0), 0);
-    return Math.max(0, Math.round((limit - outstanding - alreadyInCart) * 100) / 100);
+    return Math.max(
+      0,
+      Math.round((limit - outstanding - alreadyInCart) * 100) / 100,
+    );
   })();
 
   const handleAddCreditTender = () => {
     setPaymentModalError(null);
     if (!cart.customer) {
-      setPaymentModalError('Customer Credit Account requires a registered customer.');
+      setPaymentModalError(
+        "Customer Credit Account requires a registered customer.",
+      );
       return;
     }
     const amt = Math.round((parseFloat(creditTenderInput) || 0) * 100) / 100;
     if (amt <= 0) return;
     if (Number(cart.customer.creditLimit || 0) <= 0) {
-      setPaymentModalError(`Customer "${cart.customer.name}" has no enabled credit limit.`);
+      setPaymentModalError(
+        `Customer "${cart.customer.name}" has no enabled credit limit.`,
+      );
       return;
     }
     if (amt > availableCustomerCredit + 0.01) {
@@ -1068,16 +1227,22 @@ export default function PosTerminalPage() {
       );
       return;
     }
-    cart.addPayment({ tenderType: 'CREDIT', amount: amt });
+    cart.addPayment({ tenderType: "CREDIT", amount: amt });
   };
 
   const remainingLoyaltyPoints = (() => {
     if (!cart.customer) return 0;
-    const pointValue = Math.max(0.01, Number(merchantSettings.loyaltyPointValue || 1));
+    const pointValue = Math.max(
+      0.01,
+      Number(merchantSettings.loyaltyPointValue || 1),
+    );
     const alreadyPointsUsed = cart.payments
-      .filter((p) => p.tenderType === 'LOYALTY_POINTS')
+      .filter((p) => p.tenderType === "LOYALTY_POINTS")
       .reduce((s, p) => s + Math.ceil(Number(p.amount || 0) / pointValue), 0);
-    return Math.max(0, Number(cart.customer.loyaltyPoints || 0) - alreadyPointsUsed);
+    return Math.max(
+      0,
+      Number(cart.customer.loyaltyPoints || 0) - alreadyPointsUsed,
+    );
   })();
 
   const handleAddLoyaltyTender = () => {
@@ -1086,19 +1251,25 @@ export default function PosTerminalPage() {
     const pts = Math.floor(Number(loyaltyPointsInput || 0));
     if (pts <= 0) return;
     if (pts > remainingLoyaltyPoints) {
-      setPaymentModalError(`Requested ${pts} points exceeds available ${remainingLoyaltyPoints} loyalty points.`);
+      setPaymentModalError(
+        `Requested ${pts} points exceeds available ${remainingLoyaltyPoints} loyalty points.`,
+      );
       return;
     }
-    const pointValue = Math.max(0.01, Number(merchantSettings.loyaltyPointValue || 1));
+    const pointValue = Math.max(
+      0.01,
+      Number(merchantSettings.loyaltyPointValue || 1),
+    );
     const rawValue = Math.round(pts * pointValue * 100) / 100;
-    const applicable = balanceDue > 0 ? Math.min(rawValue, balanceDue) : rawValue;
+    const applicable =
+      balanceDue > 0 ? Math.min(rawValue, balanceDue) : rawValue;
     if (applicable <= 0) return;
     cart.addPayment({
-      tenderType: 'LOYALTY_POINTS',
+      tenderType: "LOYALTY_POINTS",
       amount: applicable,
       referenceNumber: `${pts} PTS`,
     });
-    setLoyaltyPointsInput('');
+    setLoyaltyPointsInput("");
   };
 
   const handleVerifyVoucher = async () => {
@@ -1111,12 +1282,12 @@ export default function PosTerminalPage() {
         `/pos/returns/vouchers/${encodeURIComponent(voucherInput.trim().toUpperCase())}`,
       );
       if (!res.isValid) {
-        setVoucherError(res.error || 'Invalid or expired exchange voucher.');
+        setVoucherError(res.error || "Invalid or expired exchange voucher.");
       } else {
         setVerifiedVoucher(res);
       }
     } catch (err: any) {
-      setVoucherError(err.message || 'Failed to verify voucher.');
+      setVoucherError(err.message || "Failed to verify voucher.");
     } finally {
       setIsVerifyingVoucher(false);
     }
@@ -1129,25 +1300,28 @@ export default function PosTerminalPage() {
       Number(verifiedVoucher.balance || 0),
     );
     if (applicable <= 0) {
-      alert('Order balance is already covered.');
+      alert("Order balance is already covered.");
       return;
     }
     cart.addPayment({
-      tenderType: 'STORE_CREDIT',
+      tenderType: "STORE_CREDIT",
       amount: applicable,
       referenceNumber: verifiedVoucher.voucherCode,
     });
-    setVoucherInput('');
+    setVoucherInput("");
     setVerifiedVoucher(null);
   };
 
-  const handleApplyVoucherDirectly = (voucherCode: string, creditAmount: number) => {
+  const handleApplyVoucherDirectly = (
+    voucherCode: string,
+    creditAmount: number,
+  ) => {
     const applicable = Math.min(
       balanceDue > 0 ? balanceDue : grandTotal,
       creditAmount,
     );
     cart.addPayment({
-      tenderType: 'STORE_CREDIT',
+      tenderType: "STORE_CREDIT",
       amount: applicable > 0 ? applicable : creditAmount,
       referenceNumber: voucherCode,
     });
@@ -1159,7 +1333,7 @@ export default function PosTerminalPage() {
     let activeBranch = branch || useAuthStore.getState().branch;
     if (!activeBranch?.id) {
       try {
-        const branches = await apiClient<any[]>('/merchant/branches');
+        const branches = await apiClient<any[]>("/merchant/branches");
         if (branches && branches.length > 0) {
           activeBranch = branches[0];
           useAuthStore.getState().setBranch(branches[0]);
@@ -1171,17 +1345,17 @@ export default function PosTerminalPage() {
 
     if (!useAuthStore.getState().cashSessionId) {
       const confirmOpen = confirm(
-        'Notice: No cash drawer shift session is currently active.\n\nWould you like to open a cash drawer shift now to track cash drawer reconciliation and Z-Reports?\n\nClick "OK" to open a shift, or "Cancel" to proceed without session tracking.'
+        'Notice: No cash drawer shift session is currently active.\n\nWould you like to open a cash drawer shift now to track cash drawer reconciliation and Z-Reports?\n\nClick "OK" to open a shift, or "Cancel" to proceed without session tracking.',
       );
       if (confirmOpen) {
-        setSessionModalView('OPEN_SHIFT');
+        setSessionModalView("OPEN_SHIFT");
         setIsSessionModalOpen(true);
         return;
       }
     }
 
     const res = await cart.processCheckout({
-      branchId: activeBranch?.id || '',
+      branchId: activeBranch?.id || "",
       warehouseId: activeBranch?.defaultWarehouseId,
       posTerminalId: useAuthStore.getState().posTerminalId || undefined,
       cashSessionId: useAuthStore.getState().cashSessionId || undefined,
@@ -1192,11 +1366,13 @@ export default function PosTerminalPage() {
       setPaymentModalError(null);
       setIsPaymentModalOpen(false);
       setIsReceiptModalOpen(true);
-      setCustomerMode('UNSELECTED');
+      setCustomerMode("UNSELECTED");
       setSelectedCartIndex(-1);
       // Auto-kick physical cash drawer if cash was tendered and autoKickDrawer is enabled
       const hw = useHardwareStore.getState();
-      const hasCashTender = cart.payments.some((p) => p.tenderType === 'CASH' || !p.tenderType);
+      const hasCashTender = cart.payments.some(
+        (p) => p.tenderType === "CASH" || !p.tenderType,
+      );
       if (hw.autoKickDrawer && hasCashTender) {
         hw.kickCashDrawer();
       }
@@ -1212,16 +1388,67 @@ export default function PosTerminalPage() {
           .catch(() => {});
       }
     } else {
-      setPaymentModalError(res.error || 'Checkout failed.');
+      setPaymentModalError(res.error || "Checkout failed.");
     }
   };
 
-  const totalCartUnits = Math.round(
-    cart.items.reduce((sum, i) => sum + Number(i.quantity || 0), 0) * 1000,
-  ) / 1000;
-  const totalStagedUnits = Math.round(
-    stagedPicks.reduce((sum, p) => sum + Number(p.quantity || 0), 0) * 1000,
-  ) / 1000;
+  const handleSaveAsQuotation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (cart.items.length === 0) return;
+    setQuotationSaveError(null);
+    setIsSavingQuotation(true);
+    try {
+      let activeBranch = branch || useAuthStore.getState().branch;
+      if (!activeBranch?.id) {
+        const branches = await apiClient<any[]>("/merchant/branches");
+        if (branches && branches.length > 0) {
+          activeBranch = branches[0];
+          useAuthStore.getState().setBranch(branches[0]);
+        }
+      }
+
+      const created = await apiClient<any>("/pos/quotations", {
+        method: "POST",
+        body: {
+          branchId: activeBranch?.id || undefined,
+          warehouseId: activeBranch?.defaultWarehouseId || undefined,
+          customerId: cart.customer?.id || undefined,
+          validUntil: quotationValidUntil || undefined,
+          discountAmount: cart.cartDiscountAmount || 0,
+          notes: quotationNotes.trim() || undefined,
+          items: cart.items.map((item) => ({
+            variantId: item.variant.id,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            discountAmount: item.discountAmount || 0,
+          })),
+        },
+      });
+
+      setIsSaveQuotationModalOpen(false);
+      setQuotationNotes("");
+      cart.clearCart();
+      setCustomerMode("UNSELECTED");
+      setSelectedCartIndex(-1);
+      showPosNotice(
+        `Quotation ${created.quotationNumber} created (LKR ${Number(created.totalAmount).toFixed(2)}). Open Quotations anytime to convert to a sale.`,
+        "success",
+      );
+    } catch (err: any) {
+      setQuotationSaveError(err.message || "Failed to save quotation");
+    } finally {
+      setIsSavingQuotation(false);
+    }
+  };
+
+  const totalCartUnits =
+    Math.round(
+      cart.items.reduce((sum, i) => sum + Number(i.quantity || 0), 0) * 1000,
+    ) / 1000;
+  const totalStagedUnits =
+    Math.round(
+      stagedPicks.reduce((sum, p) => sum + Number(p.quantity || 0), 0) * 1000,
+    ) / 1000;
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-slate-950">
@@ -1238,14 +1465,15 @@ export default function PosTerminalPage() {
               <span className="font-bold text-white">Drawer Open</span>
               {activeSessionSummary?.expectedDrawerCash !== undefined && (
                 <span className="text-emerald-400 font-mono font-bold">
-                  (Rs {activeSessionSummary.expectedDrawerCash.toLocaleString()})
+                  (Rs {activeSessionSummary.expectedDrawerCash.toLocaleString()}
+                  )
                 </span>
               )}
               <div className="flex items-center space-x-1.5 pl-1.5">
                 <button
                   type="button"
                   onClick={() => {
-                    setSessionModalView('DRAWER_TX');
+                    setSessionModalView("DRAWER_TX");
                     setIsSessionModalOpen(true);
                   }}
                   className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold rounded-lg border border-slate-700 transition"
@@ -1255,7 +1483,7 @@ export default function PosTerminalPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    setSessionModalView('CLOSE_SHIFT');
+                    setSessionModalView("CLOSE_SHIFT");
                     setIsSessionModalOpen(true);
                   }}
                   className="px-2.5 py-1 bg-rose-950/60 hover:bg-rose-900/80 text-rose-300 font-semibold rounded-lg transition border border-rose-900/60"
@@ -1271,7 +1499,7 @@ export default function PosTerminalPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setSessionModalView('OPEN_SHIFT');
+                  setSessionModalView("OPEN_SHIFT");
                   setIsSessionModalOpen(true);
                 }}
                 className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg transition shadow-sm flex items-center space-x-1"
@@ -1310,6 +1538,16 @@ export default function PosTerminalPage() {
 
           <button
             type="button"
+            onClick={() => router.push("/quotations")}
+            className="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-sky-400 border border-slate-800 rounded-lg transition flex items-center space-x-1.5"
+            title="View & convert quotation invoices"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Quotations</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setIsCustomerReturnModalOpen(true)}
             className="px-2.5 py-1 bg-amber-950/40 hover:bg-amber-900/60 text-amber-300 border border-amber-800/80 rounded-lg transition flex items-center space-x-1.5"
             title={`Process Customer Returns & ${merchantSettings.exchangeVoucherExpiryHours}h Item-to-Item Exchanges`}
@@ -1337,13 +1575,15 @@ export default function PosTerminalPage() {
             onClick={triggerFullSync}
             className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition flex items-center space-x-1.5 ${
               isOnline
-                ? 'bg-emerald-950/60 border-emerald-800/80 text-emerald-300 hover:bg-emerald-900/60'
-                : 'bg-rose-950/60 border-rose-800/80 text-rose-300'
+                ? "bg-emerald-950/60 border-emerald-800/80 text-emerald-300 hover:bg-emerald-900/60"
+                : "bg-rose-950/60 border-rose-800/80 text-rose-300"
             }`}
             title="Sync catalog and offline sales"
           >
-            <span className={`h-2 w-2 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-rose-500'}`}></span>
-            <span>{isOnline ? 'Online · Sync' : 'Offline Mode'}</span>
+            <span
+              className={`h-2 w-2 rounded-full ${isOnline ? "bg-emerald-500" : "bg-rose-500"}`}
+            ></span>
+            <span>{isOnline ? "Online · Sync" : "Offline Mode"}</span>
           </button>
         </div>
       </div>
@@ -1355,7 +1595,10 @@ export default function PosTerminalPage() {
             <Printer className="w-3.5 h-3.5 text-indigo-400" />
             <span>{hardwareFeedback}</span>
           </div>
-          <button onClick={() => setHardwareFeedback(null)} className="text-indigo-400 hover:text-white">
+          <button
+            onClick={() => setHardwareFeedback(null)}
+            className="text-indigo-400 hover:text-white"
+          >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -1363,9 +1606,9 @@ export default function PosTerminalPage() {
       {syncFeedback && (
         <div
           className={`px-4 py-2 text-xs font-semibold flex items-center justify-between transition-all duration-200 shrink-0 ${
-            syncFeedback.type === 'success'
-              ? 'bg-emerald-950 text-emerald-300 border-b border-emerald-800'
-              : 'bg-rose-950 text-rose-300 border-b border-rose-800'
+            syncFeedback.type === "success"
+              ? "bg-emerald-950 text-emerald-300 border-b border-emerald-800"
+              : "bg-rose-950 text-rose-300 border-b border-rose-800"
           }`}
         >
           <span>{syncFeedback.text}</span>
@@ -1384,7 +1627,10 @@ export default function PosTerminalPage() {
         <div className="flex-1 flex flex-col border-b lg:border-b-0 lg:border-r border-slate-800 lg:overflow-hidden bg-slate-950">
           {/* Quick Barcode Scan & Product Picker Modal Trigger Bar */}
           <div className="p-4 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center gap-3 shrink-0">
-            <form onSubmit={handleBarcodeSubmit} className="flex-1 min-w-[220px] relative">
+            <form
+              onSubmit={handleBarcodeSubmit}
+              className="flex-1 min-w-[220px] relative"
+            >
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
                 <Barcode className="w-5 h-5 text-emerald-400" />
               </div>
@@ -1405,7 +1651,7 @@ export default function PosTerminalPage() {
               className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-bold text-xs sm:text-sm rounded-xl transition shadow-sm flex items-center space-x-2 shrink-0"
             >
               <PackagePlus className="w-4 h-4" />
-              <span>Select Products</span>
+              <span>Select Products (F2)</span>
             </button>
 
             {/* Interactive Catalog Click Trigger */}
@@ -1424,9 +1670,12 @@ export default function PosTerminalPage() {
           <div className="px-5 py-2.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between text-xs shrink-0">
             <div className="flex items-center space-x-2">
               <ShoppingBag className="w-4 h-4 text-emerald-400" />
-              <span className="font-bold text-white uppercase tracking-wider">Cart Items</span>
+              <span className="font-bold text-white uppercase tracking-wider">
+                Cart Items
+              </span>
               <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-mono text-[11px] font-bold">
-                {cart.items.length} line{cart.items.length === 1 ? '' : 's'} · {totalCartUnits} qty
+                {cart.items.length} line{cart.items.length === 1 ? "" : "s"} ·{" "}
+                {totalCartUnits} qty
               </span>
             </div>
           </div>
@@ -1446,7 +1695,11 @@ export default function PosTerminalPage() {
                   Cart is Empty — Click to Select Products
                 </p>
                 <p className="text-xs text-slate-400 mt-1.5 max-w-md">
-                  Click here or use <span className="font-bold text-emerald-400">Select Products</span> to browse and add items to the cart.
+                  Click here or use{" "}
+                  <span className="font-bold text-emerald-400">
+                    Select Products
+                  </span>{" "}
+                  to browse and add items to the cart.
                 </p>
               </button>
             ) : (
@@ -1459,8 +1712,8 @@ export default function PosTerminalPage() {
                     onClick={() => focusCartIndex(idx)}
                     className={`bg-slate-900 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition shadow-sm cursor-pointer border ${
                       isSelected
-                        ? 'border-emerald-500 ring-1 ring-emerald-500/40'
-                        : 'border-slate-800 hover:border-slate-700'
+                        ? "border-emerald-500 ring-1 ring-emerald-500/40"
+                        : "border-slate-800 hover:border-slate-700"
                     }`}
                   >
                     {/* Left: Product Name, SKU, Batch & Discount Info */}
@@ -1474,10 +1727,34 @@ export default function PosTerminalPage() {
                         </div>
                       </div>
                       <div className="text-xs text-slate-400 pl-8 flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="font-mono text-emerald-400 font-semibold">{item.variant.sku}</span>
+                        <span className="font-mono text-emerald-400 font-semibold">
+                          {item.variant.sku}
+                        </span>
                         <span>&bull;</span>
-                        <span>
-                          LKR {item.unitPrice.toFixed(2)} / {item.product.unit || 'PCS'}
+                        <span
+                          className="inline-flex items-center space-x-1"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <span className="text-[11px] text-slate-400">
+                            LKR
+                          </span>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={item.unitPrice}
+                            onChange={(e) => {
+                              const parsed = parseFloat(e.target.value);
+                              if (!isNaN(parsed) && parsed >= 0) {
+                                cart.updateUnitPrice(item.variant.id, parsed);
+                              }
+                            }}
+                            title="Custom Unit Price (LKR)"
+                            className="w-20 px-1.5 py-0.5 text-xs font-mono font-bold bg-slate-950 border border-slate-800 rounded text-white focus:outline-none focus:border-emerald-500"
+                          />
+                          <span className="text-[11px]">
+                            / {item.product.unit || "PCS"}
+                          </span>
                         </span>
                         {item.batchNumber && (
                           <span className="bg-slate-950 text-teal-300 px-1.5 py-0.5 rounded border border-slate-800 font-mono text-[10px]">
@@ -1486,7 +1763,10 @@ export default function PosTerminalPage() {
                         )}
                         {item.expiryDate && (
                           <span className="bg-slate-950 text-slate-300 px-1.5 py-0.5 rounded border border-slate-800 text-[10px]">
-                            Exp: {new Date(item.expiryDate).toISOString().slice(0, 10)}
+                            Exp:{" "}
+                            {new Date(item.expiryDate)
+                              .toISOString()
+                              .slice(0, 10)}
                           </span>
                         )}
                         {item.discountAmount > 0 && (
@@ -1505,7 +1785,12 @@ export default function PosTerminalPage() {
                     >
                       <CartQuantityControl
                         item={item}
-                        maxStock={getVariantSellableStock(item.variant, branch?.defaultWarehouseId).availableQty}
+                        maxStock={
+                          getVariantSellableStock(
+                            item.variant,
+                            branch?.defaultWarehouseId,
+                          ).availableQty
+                        }
                         qtyInputRef={(el) => {
                           qtyInputRefs.current[itemKey] = el;
                         }}
@@ -1529,14 +1814,20 @@ export default function PosTerminalPage() {
                           type="button"
                           onClick={() => {
                             setSelectedItemForDiscount(item);
-                            setLineDiscountInput(item.discountAmount > 0 ? String(item.discountAmount) : '');
-                            setLineDiscountType('FIXED');
+                            setLineDiscountInput(
+                              item.discountAmount > 0
+                                ? String(item.discountAmount)
+                                : "",
+                            );
+                            setLineDiscountType("FIXED");
                           }}
                           className="text-slate-400 hover:text-amber-300 px-2.5 py-1.5 rounded-lg hover:bg-slate-800 transition text-xs flex items-center space-x-1 border border-slate-800"
                           title="Set custom line discount"
                         >
                           <Tag className="w-3.5 h-3.5 text-amber-400" />
-                          <span>{item.discountAmount > 0 ? 'Edit' : 'Disc'}</span>
+                          <span>
+                            {item.discountAmount > 0 ? "Edit" : "Disc"}
+                          </span>
                         </button>
 
                         <button
@@ -1573,9 +1864,18 @@ export default function PosTerminalPage() {
                         {cart.customer.name}
                       </div>
                       <div className="text-[10px] text-emerald-300 font-mono truncate">
-                        {cart.customer.phone || cart.customer.code} &bull; {cart.customer.loyaltyPoints || 0} pts
+                        {cart.customer.phone || cart.customer.code} &bull;{" "}
+                        {cart.customer.loyaltyPoints || 0} pts
                         {Number(cart.customer.creditLimit || 0) > 0 && (
-                          <> &bull; Cr Avail: LKR {Math.max(0, Number(cart.customer.creditLimit || 0) - Number(cart.customer.outstandingBalance || 0)).toFixed(0)}</>
+                          <>
+                            {" "}
+                            &bull; Cr Avail: LKR{" "}
+                            {Math.max(
+                              0,
+                              Number(cart.customer.creditLimit || 0) -
+                                Number(cart.customer.outstandingBalance || 0),
+                            ).toFixed(0)}
+                          </>
                         )}
                       </div>
                     </div>
@@ -1584,7 +1884,9 @@ export default function PosTerminalPage() {
                     type="button"
                     onClick={() => {
                       cart.setCustomer(null);
-                      setCustomerMode(cart.items.length > 0 ? 'WALK_IN' : 'UNSELECTED');
+                      setCustomerMode(
+                        cart.items.length > 0 ? "WALK_IN" : "UNSELECTED",
+                      );
                     }}
                     className="text-slate-400 hover:text-rose-400 p-1 rounded-lg hover:bg-slate-800 transition shrink-0"
                     title="Change customer selection"
@@ -1592,20 +1894,27 @@ export default function PosTerminalPage() {
                     <X className="w-4 h-4" />
                   </button>
                 </div>
-              ) : customerMode === 'WALK_IN' ? (
+              ) : customerMode === "WALK_IN" ? (
                 <div className="flex items-center justify-between bg-slate-900 border border-sky-800/70 rounded-xl px-3.5 py-2.5">
                   <div className="flex items-center space-x-2 min-w-0">
                     <UserCheck className="w-4 h-4 text-sky-400 shrink-0" />
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-white">Walk-in Customer Confirmed</div>
-                      <div className="text-[10px] text-sky-300 truncate">Ready to select products or scan SKU</div>
+                      <div className="text-xs font-bold text-white">
+                        Walk-in Customer Confirmed
+                      </div>
+                      <div className="text-[10px] text-sky-300 truncate">
+                        Ready to select products or scan SKU
+                      </div>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => {
-                      setCustomerMode('UNSELECTED');
-                      setTimeout(() => customerSearchInputRef.current?.focus(), 0);
+                      setCustomerMode("UNSELECTED");
+                      setTimeout(
+                        () => customerSearchInputRef.current?.focus(),
+                        0,
+                      );
                     }}
                     className="text-[11px] font-semibold text-sky-300 hover:text-white px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 transition shrink-0"
                   >
@@ -1615,10 +1924,12 @@ export default function PosTerminalPage() {
               ) : (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between bg-amber-950/60 border border-amber-800/80 rounded-lg px-2.5 py-2 text-[11px] text-amber-200">
-                    <span className="font-semibold">Step 1: Finalize Customer before adding items</span>
+                    <span className="font-semibold">
+                      Step 1: Finalize Customer before adding items
+                    </span>
                     <button
                       type="button"
-                      onClick={() => setCustomerMode('WALK_IN')}
+                      onClick={() => setCustomerMode("WALK_IN")}
                       className="px-2.5 py-1 bg-sky-600 hover:bg-sky-500 text-white rounded-md font-bold text-[11px] transition shrink-0"
                     >
                       Walk-in Customer
@@ -1634,19 +1945,23 @@ export default function PosTerminalPage() {
                         onChange={(e) => handleCustomerLookup(e.target.value)}
                         onKeyDown={(e) => {
                           if (customerResults.length === 0) return;
-                          if (e.key === 'ArrowDown') {
+                          if (e.key === "ArrowDown") {
                             e.preventDefault();
                             setHighlightedCustomerIdx((prev) =>
                               Math.min(prev + 1, customerResults.length - 1),
                             );
-                          } else if (e.key === 'ArrowUp') {
+                          } else if (e.key === "ArrowUp") {
                             e.preventDefault();
-                            setHighlightedCustomerIdx((prev) => Math.max(prev - 1, 0));
-                          } else if (e.key === 'Enter') {
+                            setHighlightedCustomerIdx((prev) =>
+                              Math.max(prev - 1, 0),
+                            );
+                          } else if (e.key === "Enter") {
                             e.preventDefault();
-                            const chosen = customerResults[highlightedCustomerIdx] || customerResults[0];
+                            const chosen =
+                              customerResults[highlightedCustomerIdx] ||
+                              customerResults[0];
                             if (chosen) attachSelectedCustomer(chosen);
-                          } else if (e.key === 'Escape') {
+                          } else if (e.key === "Escape") {
                             setCustomerResults([]);
                           }
                         }}
@@ -1657,7 +1972,7 @@ export default function PosTerminalPage() {
                         <button
                           type="button"
                           onClick={() => {
-                            setCustomerSearch('');
+                            setCustomerSearch("");
                             setCustomerResults([]);
                           }}
                           className="absolute right-2 top-2 text-slate-500 hover:text-white"
@@ -1670,10 +1985,12 @@ export default function PosTerminalPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        const digits = customerSearch.replace(/\D/g, '').slice(0, 10);
+                        const digits = customerSearch
+                          .replace(/\D/g, "")
+                          .slice(0, 10);
                         setQuickCustPhone(digits);
-                        setQuickCustName(digits ? '' : customerSearch.trim());
-                        setQuickCustEmail('');
+                        setQuickCustName(digits ? "" : customerSearch.trim());
+                        setQuickCustEmail("");
                         setQuickCustError(null);
                         setIsQuickCustomerModalOpen(true);
                       }}
@@ -1686,10 +2003,14 @@ export default function PosTerminalPage() {
                   </div>
 
                   {isSearchingCustomers && (
-                    <div className="text-[10px] text-slate-400 px-1">Searching customers...</div>
+                    <div className="text-[10px] text-slate-400 px-1">
+                      Searching customers...
+                    </div>
                   )}
                   {customerSearchError && (
-                    <div className="text-[10px] text-rose-400 px-1">{customerSearchError}</div>
+                    <div className="text-[10px] text-rose-400 px-1">
+                      {customerSearchError}
+                    </div>
                   )}
                   {customerResults.length > 0 && (
                     <div className="bg-slate-900 border border-slate-700 rounded-xl max-h-40 overflow-y-auto divide-y divide-slate-800 shadow-xl">
@@ -1701,14 +2022,16 @@ export default function PosTerminalPage() {
                           onMouseEnter={() => setHighlightedCustomerIdx(idx)}
                           className={`w-full px-3 py-2 text-left flex items-center justify-between transition ${
                             idx === highlightedCustomerIdx
-                              ? 'bg-emerald-950/70 border-l-2 border-emerald-400'
-                              : 'hover:bg-slate-800'
+                              ? "bg-emerald-950/70 border-l-2 border-emerald-400"
+                              : "hover:bg-slate-800"
                           }`}
                         >
                           <div className="min-w-0 pr-2">
-                            <div className="text-xs font-semibold text-white truncate">{c.name}</div>
+                            <div className="text-xs font-semibold text-white truncate">
+                              {c.name}
+                            </div>
                             <div className="text-[10px] text-slate-400 font-mono">
-                              {c.phone || 'No phone'} &bull; {c.code}
+                              {c.phone || "No phone"} &bull; {c.code}
                             </div>
                           </div>
                           <span className="text-[10px] font-bold text-emerald-400 shrink-0">
@@ -1718,25 +2041,31 @@ export default function PosTerminalPage() {
                       ))}
                     </div>
                   )}
-                  {!isSearchingCustomers && customerSearch.trim().length >= 3 && customerResults.length === 0 && (
-                    <div className="flex items-center justify-between px-2 py-1 text-[11px] text-slate-400 bg-slate-900/70 rounded-lg border border-slate-800">
-                      <span>No registered customer found.</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const digits = customerSearch.replace(/\D/g, '').slice(0, 10);
-                          setQuickCustPhone(digits);
-                          setQuickCustName(digits ? '' : customerSearch.trim());
-                          setQuickCustEmail('');
-                          setQuickCustError(null);
-                          setIsQuickCustomerModalOpen(true);
-                        }}
-                        className="text-emerald-400 hover:text-emerald-300 font-bold"
-                      >
-                        + Register Now
-                      </button>
-                    </div>
-                  )}
+                  {!isSearchingCustomers &&
+                    customerSearch.trim().length >= 3 &&
+                    customerResults.length === 0 && (
+                      <div className="flex items-center justify-between px-2 py-1 text-[11px] text-slate-400 bg-slate-900/70 rounded-lg border border-slate-800">
+                        <span>No registered customer found.</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const digits = customerSearch
+                              .replace(/\D/g, "")
+                              .slice(0, 10);
+                            setQuickCustPhone(digits);
+                            setQuickCustName(
+                              digits ? "" : customerSearch.trim(),
+                            );
+                            setQuickCustEmail("");
+                            setQuickCustError(null);
+                            setIsQuickCustomerModalOpen(true);
+                          }}
+                          className="text-emerald-400 hover:text-emerald-300 font-bold"
+                        >
+                          + Register Now
+                        </button>
+                      </div>
+                    )}
                 </div>
               )}
             </div>
@@ -1765,21 +2094,29 @@ export default function PosTerminalPage() {
               <div className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2 text-xs text-slate-400">
                 <div className="flex justify-between">
                   <span>Subtotal:</span>
-                  <span className="font-semibold text-white font-mono">LKR {cart.getSubtotal().toFixed(2)}</span>
+                  <span className="font-semibold text-white font-mono">
+                    LKR {cart.getSubtotal().toFixed(2)}
+                  </span>
                 </div>
 
-                {cart.items.reduce((sum, i) => sum + i.discountAmount, 0) > 0 && (
+                {cart.items.reduce((sum, i) => sum + i.discountAmount, 0) >
+                  0 && (
                   <div className="flex justify-between text-amber-400">
                     <span>Item Line Discounts:</span>
                     <span className="font-mono font-semibold">
-                      - LKR {cart.items.reduce((sum, i) => sum + i.discountAmount, 0).toFixed(2)}
+                      - LKR{" "}
+                      {cart.items
+                        .reduce((sum, i) => sum + i.discountAmount, 0)
+                        .toFixed(2)}
                     </span>
                   </div>
                 )}
 
                 <div className="flex justify-between">
                   <span>Taxes (VAT/NBT):</span>
-                  <span className="font-semibold text-white font-mono">LKR {cart.getTaxTotal().toFixed(2)}</span>
+                  <span className="font-semibold text-white font-mono">
+                    LKR {cart.getTaxTotal().toFixed(2)}
+                  </span>
                 </div>
 
                 <div className="flex justify-between items-center pt-1 border-t border-slate-800">
@@ -1791,18 +2128,22 @@ export default function PosTerminalPage() {
                     <span className="font-bold text-amber-300 font-mono">
                       {cart.cartDiscountAmount > 0
                         ? `- LKR ${cart.cartDiscountAmount.toFixed(2)}`
-                        : 'LKR 0.00'}
+                        : "LKR 0.00"}
                     </span>
                     <button
                       type="button"
                       onClick={() => {
-                        setBillDiscountInput(cart.cartDiscountAmount > 0 ? String(cart.cartDiscountAmount) : '');
-                        setBillDiscountType('FIXED');
+                        setBillDiscountInput(
+                          cart.cartDiscountAmount > 0
+                            ? String(cart.cartDiscountAmount)
+                            : "",
+                        );
+                        setBillDiscountType("FIXED");
                         setIsBillDiscountModalOpen(true);
                       }}
                       className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800 hover:bg-amber-900 transition"
                     >
-                      {cart.cartDiscountAmount > 0 ? 'Edit' : '+ Add'}
+                      {cart.cartDiscountAmount > 0 ? "Edit" : "+ Add"}
                     </button>
                   </div>
                 </div>
@@ -1813,7 +2154,9 @@ export default function PosTerminalPage() {
           {/* 3. Sticky Bottom Grand Total & Order Actions */}
           <div className="p-4 bg-slate-950 border-t border-slate-800 space-y-3 shrink-0">
             <div className="flex justify-between items-baseline">
-              <span className="text-xs uppercase font-bold text-slate-400 tracking-wider">Total Due</span>
+              <span className="text-xs uppercase font-bold text-slate-400 tracking-wider">
+                Total Due
+              </span>
               <span className="text-2xl font-black text-emerald-400 tracking-tight font-mono">
                 LKR {grandTotal.toFixed(2)}
               </span>
@@ -1822,7 +2165,18 @@ export default function PosTerminalPage() {
             {cart.payments.length > 0 && (
               <div className="flex justify-between items-center text-[11px] bg-emerald-950/50 border border-emerald-800/80 rounded-lg px-3 py-1.5 text-emerald-300 font-semibold">
                 <span>Pre-Allocated Payments ({cart.payments.length}):</span>
-                <span className="font-mono font-bold">LKR {totalPaid.toFixed(2)}</span>
+                <span className="font-mono font-bold">
+                  LKR {totalPaid.toFixed(2)}
+                </span>
+              </div>
+            )}
+
+            {cart.sourceQuotationNumber && (
+              <div className="flex justify-between items-center text-[11px] bg-sky-950/60 border border-sky-800/80 rounded-lg px-3 py-1.5 text-sky-300 font-semibold">
+                <span>Converting Quotation:</span>
+                <span className="font-mono font-bold">
+                  {cart.sourceQuotationNumber}
+                </span>
               </div>
             )}
 
@@ -1832,15 +2186,30 @@ export default function PosTerminalPage() {
               className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold py-3.5 px-4 rounded-xl flex items-center justify-center space-x-2 transition text-sm shadow-sm"
             >
               <Banknote className="w-5 h-5" />
-              <span>Close Cart & Proceed to Payment (LKR {grandTotal.toFixed(2)})</span>
+              <span>
+                Close Cart & Proceed to Payment (LKR {grandTotal.toFixed(2)})
+              </span>
             </button>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                disabled={cart.items.length === 0}
+                onClick={() => {
+                  setQuotationSaveError(null);
+                  setIsSaveQuotationModalOpen(true);
+                }}
+                className="py-2 px-2 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-sky-400 text-xs font-semibold flex items-center justify-center space-x-1 transition"
+                title="Save cart & custom prices as a quotation invoice"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>Save Quote</span>
+              </button>
               <button
                 type="button"
                 disabled={cart.items.length === 0}
                 onClick={() => setIsHeldCartsModalOpen(true)}
-                className="py-2 px-3 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-amber-400 text-xs font-semibold flex items-center justify-center space-x-1.5 transition"
+                className="py-2 px-2 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-amber-400 text-xs font-semibold flex items-center justify-center space-x-1 transition"
               >
                 <PauseCircle className="w-3.5 h-3.5" />
                 <span>Hold Cart</span>
@@ -1850,13 +2219,13 @@ export default function PosTerminalPage() {
                 disabled={cart.items.length === 0}
                 onClick={() => {
                   cart.clearCart();
-                  setCustomerMode('UNSELECTED');
+                  setCustomerMode("UNSELECTED");
                   setSelectedCartIndex(-1);
                 }}
-                className="py-2 px-3 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-rose-400 text-xs font-semibold flex items-center justify-center space-x-1.5 transition"
+                className="py-2 px-2 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-rose-400 text-xs font-semibold flex items-center justify-center space-x-1 transition"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Clear Cart</span>
+                <span>Clear</span>
               </button>
             </div>
           </div>
@@ -1874,9 +2243,12 @@ export default function PosTerminalPage() {
                   <LayoutGrid className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-base sm:text-lg text-white">Select Products</h3>
+                  <h3 className="font-bold text-base sm:text-lg text-white">
+                    Select Products
+                  </h3>
                   <p className="text-[11px] text-slate-400">
-                    Choose one or more items; selected product names appear above
+                    Choose one or more items; selected product names appear
+                    above
                   </p>
                 </div>
               </div>
@@ -1914,7 +2286,8 @@ export default function PosTerminalPage() {
 
               {stagedPicks.length === 0 ? (
                 <div className="text-xs text-slate-400 italic">
-                  No items selected yet. Click any in-stock product card below to add it here.
+                  No items selected yet. Click any in-stock product card below
+                  to add it here.
                 </div>
               ) : (
                 <div className="flex flex-wrap gap-2 max-h-24 overflow-y-auto py-0.5">
@@ -1926,16 +2299,25 @@ export default function PosTerminalPage() {
                         className="inline-flex items-center space-x-2 bg-emerald-950 border border-emerald-800 text-emerald-300 rounded-lg px-2.5 py-1 text-xs font-semibold shadow-sm"
                       >
                         <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        <span className="truncate max-w-[180px]">{pick.product.name}</span>
+                        <span className="truncate max-w-[180px]">
+                          {pick.product.name}
+                        </span>
                         {pick.batch && (
-                          <span className="font-mono text-[10px] opacity-80">#{pick.batch.batchNumber}</span>
+                          <span className="font-mono text-[10px] opacity-80">
+                            #{pick.batch.batchNumber}
+                          </span>
                         )}
                         <span className="font-mono font-black px-1.5 py-0.2 rounded bg-emerald-600 text-white text-[10px]">
                           &times;{pick.quantity}
                         </span>
                         <button
                           type="button"
-                          onClick={() => handleRemoveStagedPick(pick.variant.id, pick.batch?.id)}
+                          onClick={() =>
+                            handleRemoveStagedPick(
+                              pick.variant.id,
+                              pick.batch?.id,
+                            )
+                          }
                           className="hover:text-rose-400 transition ml-0.5"
                           title={`Remove ${pick.product.name}`}
                         >
@@ -1954,19 +2336,21 @@ export default function PosTerminalPage() {
                 <div
                   onKeyDown={(e) => {
                     const target = e.target as HTMLElement | null;
-                    if (!target || target.tagName !== 'BUTTON') return;
+                    if (!target || target.tagName !== "BUTTON") return;
                     const buttons = Array.from(
-                      e.currentTarget.querySelectorAll('button'),
+                      e.currentTarget.querySelectorAll("button"),
                     ) as HTMLButtonElement[];
                     const curIdx = buttons.indexOf(target as HTMLButtonElement);
                     if (curIdx === -1) return;
-                    if (e.key === 'ArrowRight') {
+                    if (e.key === "ArrowRight") {
                       e.preventDefault();
-                      buttons[Math.min(curIdx + 1, buttons.length - 1)]?.focus();
-                    } else if (e.key === 'ArrowLeft') {
+                      buttons[
+                        Math.min(curIdx + 1, buttons.length - 1)
+                      ]?.focus();
+                    } else if (e.key === "ArrowLeft") {
                       e.preventDefault();
                       buttons[Math.max(curIdx - 1, 0)]?.focus();
-                    } else if (e.key === 'ArrowDown') {
+                    } else if (e.key === "ArrowDown") {
                       e.preventDefault();
                       pickerSearchInputRef.current?.focus();
                     }
@@ -1989,22 +2373,26 @@ export default function PosTerminalPage() {
                     value={pickerSearchQuery}
                     onChange={(e) => setPickerSearchQuery(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'ArrowDown') {
+                      if (e.key === "ArrowDown") {
                         e.preventDefault();
                         focusPickerCard(0);
-                      } else if (e.key === 'Enter') {
+                      } else if (e.key === "Enter") {
                         e.preventDefault();
                         if (e.ctrlKey || e.metaKey) {
-                          if (stagedPicks.length > 0) handleConfirmStagedPicks();
+                          if (stagedPicks.length > 0)
+                            handleConfirmStagedPicks();
                           return;
                         }
                         if (filteredPickerVariants.length > 0) {
-                          const target = filteredPickerVariants[focusedPickerIndex] || filteredPickerVariants[0];
+                          const target =
+                            filteredPickerVariants[focusedPickerIndex] ||
+                            filteredPickerVariants[0];
                           if (target) {
-                            const { isOutOfStock, allExpired } = getVariantSellableStock(
-                              target,
-                              branch?.defaultWarehouseId,
-                            );
+                            const { isOutOfStock, allExpired } =
+                              getVariantSellableStock(
+                                target,
+                                branch?.defaultWarehouseId,
+                              );
                             if (!isOutOfStock && !allExpired) {
                               handleStageProductPick(target);
                             }
@@ -2018,7 +2406,7 @@ export default function PosTerminalPage() {
                   {pickerSearchQuery && (
                     <button
                       type="button"
-                      onClick={() => setPickerSearchQuery('')}
+                      onClick={() => setPickerSearchQuery("")}
                       className="absolute right-3 top-2.5 text-slate-400 hover:text-white"
                     >
                       <X className="w-4 h-4" />
@@ -2040,18 +2428,33 @@ export default function PosTerminalPage() {
                 {filteredPickerVariants.map((v, idx) => {
                   const prod = products.find((p) => p.id === v.productId);
                   const now = new Date();
-                  const { availableQty, isOutOfStock, allExpired, nonExpiredBatches } =
-                    getVariantSellableStock(v, branch?.defaultWarehouseId);
+                  const {
+                    availableQty,
+                    isOutOfStock,
+                    allExpired,
+                    nonExpiredBatches,
+                  } = getVariantSellableStock(v, branch?.defaultWarehouseId);
                   const isDisabled = allExpired || isOutOfStock;
 
                   const fefoBatch = nonExpiredBatches[0];
-                  const displayPrice = fefoBatch ? Number(fefoBatch.sellingPrice) : Number(v.sellingPrice);
+                  const displayPrice = fefoBatch
+                    ? Number(fefoBatch.sellingPrice)
+                    : Number(v.sellingPrice);
                   const daysLeft = fefoBatch?.expiryDate
-                    ? Math.ceil((new Date(fefoBatch.expiryDate).getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
+                    ? Math.ceil(
+                        (new Date(fefoBatch.expiryDate).getTime() -
+                          now.getTime()) /
+                          (1000 * 60 * 60 * 24),
+                      )
                     : null;
 
-                  const matchingStaged = stagedPicks.filter((p) => p.variant.id === v.id);
-                  const totalSelectedForVariant = matchingStaged.reduce((s, p) => s + p.quantity, 0);
+                  const matchingStaged = stagedPicks.filter(
+                    (p) => p.variant.id === v.id,
+                  );
+                  const totalSelectedForVariant = matchingStaged.reduce(
+                    (s, p) => s + p.quantity,
+                    0,
+                  );
                   const primaryPick = matchingStaged[0];
 
                   return (
@@ -2059,10 +2462,10 @@ export default function PosTerminalPage() {
                       key={v.id}
                       className={`bg-slate-900 border rounded-xl p-3 text-left transition flex flex-col justify-between group shadow-sm ${
                         isDisabled
-                          ? 'border-rose-900/70 opacity-85 bg-slate-950/70 cursor-not-allowed'
+                          ? "border-rose-900/70 opacity-85 bg-slate-950/70 cursor-not-allowed"
                           : totalSelectedForVariant > 0
-                          ? 'border-emerald-500 ring-2 ring-emerald-500/40'
-                          : 'border-slate-800 hover:border-emerald-500'
+                            ? "border-emerald-500 ring-2 ring-emerald-500/40"
+                            : "border-slate-800 hover:border-emerald-500"
                       }`}
                     >
                       <button
@@ -2078,38 +2481,46 @@ export default function PosTerminalPage() {
                         }}
                         onKeyDown={(e) => {
                           const cols = getPickerColumns();
-                          if (e.key === 'ArrowRight') {
+                          if (e.key === "ArrowRight") {
                             e.preventDefault();
                             focusPickerCard(idx + 1);
-                          } else if (e.key === 'ArrowLeft') {
+                          } else if (e.key === "ArrowLeft") {
                             e.preventDefault();
                             focusPickerCard(idx - 1);
-                          } else if (e.key === 'ArrowDown') {
+                          } else if (e.key === "ArrowDown") {
                             e.preventDefault();
                             if (idx + cols < filteredPickerVariants.length) {
                               focusPickerCard(idx + cols);
                             } else {
                               confirmPicksButtonRef.current?.focus();
                             }
-                          } else if (e.key === 'ArrowUp') {
+                          } else if (e.key === "ArrowUp") {
                             e.preventDefault();
                             if (idx < cols) {
                               pickerSearchInputRef.current?.focus();
                             } else {
                               focusPickerCard(idx - cols);
                             }
-                          } else if (e.key === '+' || e.key === '=') {
+                          } else if (e.key === "+" || e.key === "=") {
                             e.preventDefault();
                             if (!isDisabled) handleStageProductPick(v);
-                          } else if (e.key === '-' || e.key === 'Backspace' || e.key === 'Delete') {
+                          } else if (
+                            e.key === "-" ||
+                            e.key === "Backspace" ||
+                            e.key === "Delete"
+                          ) {
                             if (primaryPick) {
                               e.preventDefault();
-                              handleUpdateStagedQty(v.id, primaryPick.batch?.id, -1);
+                              handleUpdateStagedQty(
+                                v.id,
+                                primaryPick.batch?.id,
+                                -1,
+                              );
                             }
                           }
                         }}
                         className={`w-full text-left rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 p-0.5 ${
-                          isDisabled ? 'cursor-not-allowed' : 'cursor-pointer'
+                          isDisabled ? "cursor-not-allowed" : "cursor-pointer"
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1 mb-1">
@@ -2125,7 +2536,8 @@ export default function PosTerminalPage() {
                             <span className="text-[9px] font-bold bg-rose-950 text-rose-300 border border-rose-800 px-1.5 py-0.5 rounded uppercase">
                               Out of Stock
                             </span>
-                          ) : v.discountPercentage && v.discountPercentage > 0 ? (
+                          ) : v.discountPercentage &&
+                            v.discountPercentage > 0 ? (
                             <span className="text-[9px] font-bold bg-amber-950 text-amber-300 border border-amber-800 px-1 py-0.5 rounded">
                               {v.discountPercentage}% OFF
                             </span>
@@ -2147,7 +2559,9 @@ export default function PosTerminalPage() {
                         {allExpired ? (
                           <div className="mt-2 text-[9px] font-bold text-rose-400 flex items-center space-x-1 bg-rose-950 border border-rose-800 px-1.5 py-0.5 rounded">
                             <AlertTriangle className="w-3 h-3 shrink-0" />
-                            <span className="truncate">EXPIRED - DO NOT SELL</span>
+                            <span className="truncate">
+                              EXPIRED - DO NOT SELL
+                            </span>
                           </div>
                         ) : isOutOfStock ? (
                           <div className="mt-2 text-[9px] font-bold text-rose-400 flex items-center space-x-1 bg-rose-950/70 border border-rose-800/80 px-1.5 py-0.5 rounded">
@@ -2163,12 +2577,16 @@ export default function PosTerminalPage() {
                               <span
                                 className={`text-[9px] font-bold px-1.5 py-0.5 rounded flex items-center space-x-0.5 ${
                                   daysLeft <= 30
-                                    ? 'bg-amber-950 text-amber-300 border border-amber-800'
-                                    : 'bg-emerald-950 text-emerald-300 border border-emerald-800'
+                                    ? "bg-amber-950 text-amber-300 border border-amber-800"
+                                    : "bg-emerald-950 text-emerald-300 border border-emerald-800"
                                 }`}
                               >
                                 <Clock className="w-2.5 h-2.5 inline mr-0.5" />
-                                <span>{daysLeft <= 0 ? 'Exp today' : `${daysLeft}d left`}</span>
+                                <span>
+                                  {daysLeft <= 0
+                                    ? "Exp today"
+                                    : `${daysLeft}d left`}
+                                </span>
                               </span>
                             )}
                           </div>
@@ -2181,15 +2599,23 @@ export default function PosTerminalPage() {
                             LKR {displayPrice.toFixed(2)}
                           </span>
                           <span className="text-[10px] text-slate-500 uppercase font-semibold ml-1">
-                            / {prod?.unit || 'PCS'}
+                            / {prod?.unit || "PCS"}
                           </span>
                         </div>
 
-                        {!isDisabled && matchingStaged.length === 1 && primaryPick ? (
+                        {!isDisabled &&
+                        matchingStaged.length === 1 &&
+                        primaryPick ? (
                           <div className="flex items-center space-x-1 bg-slate-950 border border-slate-700 rounded-lg p-0.5">
                             <button
                               type="button"
-                              onClick={() => handleUpdateStagedQty(v.id, primaryPick.batch?.id, -1)}
+                              onClick={() =>
+                                handleUpdateStagedQty(
+                                  v.id,
+                                  primaryPick.batch?.id,
+                                  -1,
+                                )
+                              }
                               className="p-1 hover:bg-slate-800 rounded text-slate-300"
                               title="Decrease selected qty"
                             >
@@ -2200,7 +2626,13 @@ export default function PosTerminalPage() {
                             </span>
                             <button
                               type="button"
-                              onClick={() => handleUpdateStagedQty(v.id, primaryPick.batch?.id, 1)}
+                              onClick={() =>
+                                handleUpdateStagedQty(
+                                  v.id,
+                                  primaryPick.batch?.id,
+                                  1,
+                                )
+                              }
                               className="p-1 hover:bg-slate-800 rounded text-slate-300"
                               title="Increase selected qty"
                             >
@@ -2233,10 +2665,14 @@ export default function PosTerminalPage() {
               <div className="text-xs text-slate-400">
                 {stagedPicks.length > 0 ? (
                   <>
-                    Ready to add <strong className="text-white">{stagedPicks.length} item(s)</strong> ({totalStagedUnits} total qty) to active cart
+                    Ready to add{" "}
+                    <strong className="text-white">
+                      {stagedPicks.length} item(s)
+                    </strong>{" "}
+                    ({totalStagedUnits} total qty) to active cart
                   </>
                 ) : (
-                  'Select one or more items above to add to cart'
+                  "Select one or more items above to add to cart"
                 )}
               </div>
               <div className="flex items-center space-x-2.5">
@@ -2277,8 +2713,13 @@ export default function PosTerminalPage() {
                   <Banknote className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-base sm:text-lg text-white">Split Payment & Settlement</h3>
-                  <p className="text-[11px] text-slate-400">Add one or multiple payment methods (e.g. Card + Cash) before printing receipt</p>
+                  <h3 className="font-bold text-base sm:text-lg text-white">
+                    Split Payment & Settlement
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Add one or multiple payment methods (e.g. Card + Cash)
+                    before printing receipt
+                  </p>
                 </div>
               </div>
               <button
@@ -2313,14 +2754,16 @@ export default function PosTerminalPage() {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center space-x-1.5">
                       <Banknote className="w-4 h-4 text-emerald-400" />
-                      <label className="text-xs font-bold text-white uppercase tracking-wider">Cash Tender (LKR)</label>
+                      <label className="text-xs font-bold text-white uppercase tracking-wider">
+                        Cash Tender (LKR)
+                      </label>
                     </div>
                     <button
                       type="button"
                       onClick={() => setShowNumpad(!showNumpad)}
                       className="text-[11px] text-emerald-400 hover:text-emerald-300 font-semibold transition"
                     >
-                      {showNumpad ? 'Hide Keypad' : 'Show Keypad'}
+                      {showNumpad ? "Hide Keypad" : "Show Keypad"}
                     </button>
                   </div>
 
@@ -2367,22 +2810,28 @@ export default function PosTerminalPage() {
                   {/* Financial Summary Card */}
                   <div className="bg-slate-950/80 p-3.5 rounded-xl border border-slate-800 grid grid-cols-3 gap-2">
                     <div>
-                      <div className="text-[10px] text-slate-400 uppercase font-semibold">Grand Total</div>
+                      <div className="text-[10px] text-slate-400 uppercase font-semibold">
+                        Grand Total
+                      </div>
                       <div className="text-base sm:text-lg font-black text-white font-mono">
                         LKR {grandTotal.toFixed(2)}
                       </div>
                     </div>
                     <div>
-                      <div className="text-[10px] text-slate-400 uppercase font-semibold">Total Paid</div>
+                      <div className="text-[10px] text-slate-400 uppercase font-semibold">
+                        Total Paid
+                      </div>
                       <div className="text-base sm:text-lg font-black text-emerald-400 font-mono">
                         LKR {totalPaid.toFixed(2)}
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="text-[10px] text-slate-400 uppercase font-semibold">Balance Due</div>
+                      <div className="text-[10px] text-slate-400 uppercase font-semibold">
+                        Balance Due
+                      </div>
                       <div
                         className={`text-base sm:text-lg font-black font-mono ${
-                          balanceDue > 0 ? 'text-amber-400' : 'text-emerald-400'
+                          balanceDue > 0 ? "text-amber-400" : "text-emerald-400"
                         }`}
                       >
                         LKR {balanceDue.toFixed(2)}
@@ -2402,7 +2851,9 @@ export default function PosTerminalPage() {
                       {balanceDue > 0 && (
                         <button
                           type="button"
-                          onClick={() => setCardTenderInput(balanceDue.toFixed(2))}
+                          onClick={() =>
+                            setCardTenderInput(balanceDue.toFixed(2))
+                          }
                           className="text-[10px] text-sky-400 hover:text-sky-300 font-semibold transition"
                         >
                           Exact Due ({balanceDue.toFixed(2)})
@@ -2446,10 +2897,13 @@ export default function PosTerminalPage() {
                       <div className="flex items-center space-x-1.5">
                         <Tag className="w-4 h-4 text-amber-400" />
                         <label className="text-xs font-bold text-white uppercase tracking-wider">
-                          Redeem {merchantSettings.exchangeVoucherExpiryHours}h Exchange Voucher
+                          Redeem {merchantSettings.exchangeVoucherExpiryHours}h
+                          Exchange Voucher
                         </label>
                       </div>
-                      <span className="text-[10px] text-amber-400 font-semibold">Item-to-Item</span>
+                      <span className="text-[10px] text-amber-400 font-semibold">
+                        Item-to-Item
+                      </span>
                     </div>
 
                     <div className="flex space-x-2">
@@ -2461,7 +2915,7 @@ export default function PosTerminalPage() {
                           setVoucherError(null);
                         }}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
+                          if (e.key === "Enter") {
                             e.preventDefault();
                             handleVerifyVoucher();
                           }
@@ -2476,7 +2930,9 @@ export default function PosTerminalPage() {
                         className="bg-amber-600 hover:bg-amber-500 active:bg-amber-700 disabled:opacity-40 text-white text-xs font-bold px-3.5 py-2 rounded-xl transition flex items-center space-x-1 shrink-0"
                       >
                         <Tag className="w-3.5 h-3.5" />
-                        <span>{isVerifyingVoucher ? 'Checking...' : 'Verify'}</span>
+                        <span>
+                          {isVerifyingVoucher ? "Checking..." : "Verify"}
+                        </span>
                       </button>
                     </div>
 
@@ -2495,13 +2951,17 @@ export default function PosTerminalPage() {
                             <span>Valid Exchange Credit Note</span>
                           </span>
                           <span className="text-[10px] text-amber-400 font-mono">
-                            Expires in {verifiedVoucher.hoursRemaining}h {verifiedVoucher.minutesRemaining}m
+                            Expires in {verifiedVoucher.hoursRemaining}h{" "}
+                            {verifiedVoucher.minutesRemaining}m
                           </span>
                         </div>
                         <div className="flex justify-between items-center text-xs">
-                          <span className="text-slate-400">Available Credit Balance:</span>
+                          <span className="text-slate-400">
+                            Available Credit Balance:
+                          </span>
                           <span className="font-black text-white font-mono">
-                            LKR {Number(verifiedVoucher.balance || 0).toFixed(2)}
+                            LKR{" "}
+                            {Number(verifiedVoucher.balance || 0).toFixed(2)}
                           </span>
                         </div>
                         <button
@@ -2511,7 +2971,12 @@ export default function PosTerminalPage() {
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>
-                            Deduct LKR {Math.min(balanceDue > 0 ? balanceDue : grandTotal, Number(verifiedVoucher.balance || 0)).toFixed(2)} from Bill
+                            Deduct LKR{" "}
+                            {Math.min(
+                              balanceDue > 0 ? balanceDue : grandTotal,
+                              Number(verifiedVoucher.balance || 0),
+                            ).toFixed(2)}{" "}
+                            from Bill
                           </span>
                         </button>
                       </div>
@@ -2524,9 +2989,12 @@ export default function PosTerminalPage() {
                       {/* Loyalty Points Tender */}
                       <div className="space-y-2 bg-slate-950/60 p-3 rounded-xl border border-slate-800/80">
                         <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-amber-300 uppercase">Loyalty Points</span>
+                          <span className="text-[11px] font-bold text-amber-300 uppercase">
+                            Loyalty Points
+                          </span>
                           <span className="text-[10px] text-slate-400 font-mono">
-                            {remainingLoyaltyPoints} pts (1 pt = LKR {merchantSettings.loyaltyPointValue.toFixed(2)})
+                            {remainingLoyaltyPoints} pts (1 pt = LKR{" "}
+                            {merchantSettings.loyaltyPointValue.toFixed(2)})
                           </span>
                         </div>
                         <div className="flex space-x-1.5">
@@ -2535,15 +3003,23 @@ export default function PosTerminalPage() {
                             min="1"
                             step="1"
                             value={loyaltyPointsInput}
-                            onChange={(e) => setLoyaltyPointsInput(e.target.value)}
-                            disabled={remainingLoyaltyPoints <= 0 || balanceDue <= 0}
+                            onChange={(e) =>
+                              setLoyaltyPointsInput(e.target.value)
+                            }
+                            disabled={
+                              remainingLoyaltyPoints <= 0 || balanceDue <= 0
+                            }
                             className="flex-1 min-w-0 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono focus:border-amber-500 focus:outline-none disabled:opacity-40"
                             placeholder="Points"
                           />
                           <button
                             type="button"
                             onClick={handleAddLoyaltyTender}
-                            disabled={remainingLoyaltyPoints <= 0 || balanceDue <= 0 || !loyaltyPointsInput}
+                            disabled={
+                              remainingLoyaltyPoints <= 0 ||
+                              balanceDue <= 0 ||
+                              !loyaltyPointsInput
+                            }
                             className="bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-white text-[11px] font-bold px-2.5 py-1.5 rounded-lg transition shrink-0"
                           >
                             Redeem
@@ -2554,7 +3030,9 @@ export default function PosTerminalPage() {
                       {/* Customer Credit Account Tender */}
                       <div className="space-y-2 bg-slate-950/60 p-3 rounded-xl border border-slate-800/80">
                         <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-indigo-300 uppercase">Customer Credit</span>
+                          <span className="text-[11px] font-bold text-indigo-300 uppercase">
+                            Customer Credit
+                          </span>
                           <span className="text-[10px] text-slate-400 font-mono">
                             Avail: LKR {availableCustomerCredit.toFixed(2)}
                           </span>
@@ -2565,15 +3043,21 @@ export default function PosTerminalPage() {
                             min="0.01"
                             step="0.01"
                             value={creditTenderInput}
-                            onChange={(e) => setCreditTenderInput(e.target.value)}
-                            disabled={availableCustomerCredit <= 0 || balanceDue <= 0}
+                            onChange={(e) =>
+                              setCreditTenderInput(e.target.value)
+                            }
+                            disabled={
+                              availableCustomerCredit <= 0 || balanceDue <= 0
+                            }
                             className="flex-1 min-w-0 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono focus:border-indigo-500 focus:outline-none disabled:opacity-40"
                             placeholder="Amount"
                           />
                           <button
                             type="button"
                             onClick={handleAddCreditTender}
-                            disabled={availableCustomerCredit <= 0 || balanceDue <= 0}
+                            disabled={
+                              availableCustomerCredit <= 0 || balanceDue <= 0
+                            }
                             className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-[11px] font-bold px-2.5 py-1.5 rounded-lg transition shrink-0"
                           >
                             Charge
@@ -2586,14 +3070,19 @@ export default function PosTerminalPage() {
                   {/* Current Tenders List */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-slate-400">Allocated Payments ({cart.payments.length})</span>
+                      <span className="font-semibold text-slate-400">
+                        Allocated Payments ({cart.payments.length})
+                      </span>
                       {cart.payments.length > 0 && (
-                        <span className="text-[10px] text-slate-500">Click &times; to remove</span>
+                        <span className="text-[10px] text-slate-500">
+                          Click &times; to remove
+                        </span>
                       )}
                     </div>
                     {cart.payments.length === 0 ? (
                       <div className="p-3 bg-slate-950/40 border border-dashed border-slate-800 rounded-xl text-center text-xs text-slate-500">
-                        No payments allocated yet. Add cash, card, or exchange voucher to continue.
+                        No payments allocated yet. Add cash, card, or exchange
+                        voucher to continue.
                       </div>
                     ) : (
                       <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
@@ -2605,25 +3094,28 @@ export default function PosTerminalPage() {
                             <div className="flex items-center space-x-2">
                               <span
                                 className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
-                                  p.tenderType === 'CARD'
-                                    ? 'bg-sky-950 text-sky-300 border border-sky-800'
-                                    : p.tenderType === 'STORE_CREDIT' || p.tenderType === 'LOYALTY_POINTS'
-                                    ? 'bg-amber-950 text-amber-300 border border-amber-800'
-                                    : p.tenderType === 'CREDIT'
-                                    ? 'bg-indigo-950 text-indigo-300 border border-indigo-800'
-                                    : 'bg-emerald-950 text-emerald-300 border border-emerald-800'
+                                  p.tenderType === "CARD"
+                                    ? "bg-sky-950 text-sky-300 border border-sky-800"
+                                    : p.tenderType === "STORE_CREDIT" ||
+                                        p.tenderType === "LOYALTY_POINTS"
+                                      ? "bg-amber-950 text-amber-300 border border-amber-800"
+                                      : p.tenderType === "CREDIT"
+                                        ? "bg-indigo-950 text-indigo-300 border border-indigo-800"
+                                        : "bg-emerald-950 text-emerald-300 border border-emerald-800"
                                 }`}
                               >
-                                {p.tenderType === 'STORE_CREDIT'
-                                  ? 'EXCHANGE VOUCHER'
-                                  : p.tenderType === 'LOYALTY_POINTS'
-                                  ? 'LOYALTY POINTS'
-                                  : p.tenderType === 'CREDIT'
-                                  ? 'CUSTOMER CREDIT'
-                                  : p.tenderType}
+                                {p.tenderType === "STORE_CREDIT"
+                                  ? "EXCHANGE VOUCHER"
+                                  : p.tenderType === "LOYALTY_POINTS"
+                                    ? "LOYALTY POINTS"
+                                    : p.tenderType === "CREDIT"
+                                      ? "CUSTOMER CREDIT"
+                                      : p.tenderType}
                               </span>
                               {p.referenceNumber && (
-                                <span className="text-slate-400 text-[11px] font-mono">Ref: {p.referenceNumber}</span>
+                                <span className="text-slate-400 text-[11px] font-mono">
+                                  Ref: {p.referenceNumber}
+                                </span>
                               )}
                             </div>
                             <div className="flex items-center space-x-2">
@@ -2651,9 +3143,13 @@ export default function PosTerminalPage() {
                         <div className="text-[10px] uppercase font-bold tracking-wider text-emerald-400">
                           Change to Customer
                         </div>
-                        <div className="text-[11px] text-emerald-300/80">Return cash change from drawer</div>
+                        <div className="text-[11px] text-emerald-300/80">
+                          Return cash change from drawer
+                        </div>
                       </div>
-                      <span className="text-xl font-black font-mono">LKR {changeGiven.toFixed(2)}</span>
+                      <span className="text-xl font-black font-mono">
+                        LKR {changeGiven.toFixed(2)}
+                      </span>
                     </div>
                   )}
 
@@ -2674,10 +3170,10 @@ export default function PosTerminalPage() {
                       <CheckCircle2 className="w-5 h-5" />
                       <span>
                         {cart.isProcessing
-                          ? 'Finalizing Sale...'
+                          ? "Finalizing Sale..."
                           : totalPaid >= grandTotal
-                          ? 'Complete Sale & Print Receipt'
-                          : `Remaining Due: LKR ${balanceDue.toFixed(2)}`}
+                            ? "Complete Sale & Print Receipt"
+                            : `Remaining Due: LKR ${balanceDue.toFixed(2)}`}
                       </span>
                     </button>
                   </div>
@@ -2695,7 +3191,9 @@ export default function PosTerminalPage() {
             <div className="flex justify-between items-center border-b border-slate-800 pb-3">
               <div className="flex items-center space-x-2">
                 <Tag className="w-5 h-5 text-amber-400" />
-                <h3 className="font-bold text-base text-white">Custom Bill Discount</h3>
+                <h3 className="font-bold text-base text-white">
+                  Custom Bill Discount
+                </h3>
               </div>
               <button
                 onClick={() => setIsBillDiscountModalOpen(false)}
@@ -2707,29 +3205,31 @@ export default function PosTerminalPage() {
 
             <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 flex justify-between items-center text-xs">
               <span className="text-slate-400">Order Subtotal:</span>
-              <span className="font-bold text-white text-sm">LKR {cart.getSubtotal().toFixed(2)}</span>
+              <span className="font-bold text-white text-sm">
+                LKR {cart.getSubtotal().toFixed(2)}
+              </span>
             </div>
 
             {/* Mode Switcher */}
             <div className="grid grid-cols-2 gap-2 bg-slate-950 p-1 rounded-xl border border-slate-800">
               <button
                 type="button"
-                onClick={() => setBillDiscountType('FIXED')}
+                onClick={() => setBillDiscountType("FIXED")}
                 className={`py-2 text-xs font-bold rounded-lg transition ${
-                  billDiscountType === 'FIXED'
-                    ? 'bg-amber-600 text-white shadow'
-                    : 'text-slate-400 hover:text-white'
+                  billDiscountType === "FIXED"
+                    ? "bg-amber-600 text-white shadow"
+                    : "text-slate-400 hover:text-white"
                 }`}
               >
                 Fixed Amount (LKR)
               </button>
               <button
                 type="button"
-                onClick={() => setBillDiscountType('PERCENT')}
+                onClick={() => setBillDiscountType("PERCENT")}
                 className={`py-2 text-xs font-bold rounded-lg transition ${
-                  billDiscountType === 'PERCENT'
-                    ? 'bg-amber-600 text-white shadow'
-                    : 'text-slate-400 hover:text-white'
+                  billDiscountType === "PERCENT"
+                    ? "bg-amber-600 text-white shadow"
+                    : "text-slate-400 hover:text-white"
                 }`}
               >
                 Percentage (%)
@@ -2739,15 +3239,19 @@ export default function PosTerminalPage() {
             {/* Input */}
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-300">
-                {billDiscountType === 'FIXED' ? 'Discount Amount (LKR)' : 'Discount Rate (%)'}
+                {billDiscountType === "FIXED"
+                  ? "Discount Amount (LKR)"
+                  : "Discount Rate (%)"}
               </label>
               <input
                 type="number"
                 min="0"
-                step={billDiscountType === 'FIXED' ? '1' : '0.5'}
+                step={billDiscountType === "FIXED" ? "1" : "0.5"}
                 value={billDiscountInput}
                 onChange={(e) => setBillDiscountInput(e.target.value)}
-                placeholder={billDiscountType === 'FIXED' ? 'e.g. 250' : 'e.g. 10'}
+                placeholder={
+                  billDiscountType === "FIXED" ? "e.g. 250" : "e.g. 10"
+                }
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white text-base font-semibold focus:outline-none focus:border-amber-500"
                 autoFocus
               />
@@ -2755,8 +3259,10 @@ export default function PosTerminalPage() {
 
             {/* Quick Chips */}
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] text-slate-400 uppercase font-semibold">Quick:</span>
-              {(billDiscountType === 'FIXED'
+              <span className="text-[10px] text-slate-400 uppercase font-semibold">
+                Quick:
+              </span>
+              {(billDiscountType === "FIXED"
                 ? [50, 100, 250, 500, 1000]
                 : [5, 10, 15, 20, 25]
               ).map((chip) => (
@@ -2766,7 +3272,7 @@ export default function PosTerminalPage() {
                   onClick={() => setBillDiscountInput(String(chip))}
                   className="bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold px-2.5 py-1 rounded-lg border border-slate-700 transition"
                 >
-                  {billDiscountType === 'FIXED' ? `LKR ${chip}` : `${chip}%`}
+                  {billDiscountType === "FIXED" ? `LKR ${chip}` : `${chip}%`}
                 </button>
               ))}
             </div>
@@ -2776,20 +3282,27 @@ export default function PosTerminalPage() {
               const val = parseFloat(billDiscountInput) || 0;
               const sub = cart.getSubtotal();
               const discountAmt =
-                billDiscountType === 'FIXED'
+                billDiscountType === "FIXED"
                   ? Math.min(sub, val)
                   : Math.min(sub, Math.round(sub * (val / 100) * 100) / 100);
-              const previewGrand = Math.max(0, sub - discountAmt + cart.getTaxTotal());
+              const previewGrand = Math.max(
+                0,
+                sub - discountAmt + cart.getTaxTotal(),
+              );
 
               return (
                 <div className="p-3 bg-amber-950 border border-amber-800 rounded-xl space-y-1 text-xs">
                   <div className="flex justify-between text-amber-300">
                     <span>Applied Discount:</span>
-                    <span className="font-bold">- LKR {discountAmt.toFixed(2)}</span>
+                    <span className="font-bold">
+                      - LKR {discountAmt.toFixed(2)}
+                    </span>
                   </div>
                   <div className="flex justify-between text-white font-semibold">
                     <span>Estimated Total Due:</span>
-                    <span className="text-emerald-400 font-bold">LKR {previewGrand.toFixed(2)}</span>
+                    <span className="text-emerald-400 font-bold">
+                      LKR {previewGrand.toFixed(2)}
+                    </span>
                   </div>
                 </div>
               );
@@ -2803,9 +3316,12 @@ export default function PosTerminalPage() {
                   const val = parseFloat(billDiscountInput) || 0;
                   const sub = cart.getSubtotal();
                   const discountAmt =
-                    billDiscountType === 'FIXED'
+                    billDiscountType === "FIXED"
                       ? Math.min(sub, val)
-                      : Math.min(sub, Math.round(sub * (val / 100) * 100) / 100);
+                      : Math.min(
+                          sub,
+                          Math.round(sub * (val / 100) * 100) / 100,
+                        );
                   cart.setCartDiscount(discountAmt);
                   setIsBillDiscountModalOpen(false);
                 }}
@@ -2838,9 +3354,12 @@ export default function PosTerminalPage() {
               <div className="flex items-center space-x-2">
                 <Tag className="w-5 h-5 text-amber-400" />
                 <div>
-                  <h3 className="font-bold text-sm text-white">Line Item Discount</h3>
+                  <h3 className="font-bold text-sm text-white">
+                    Line Item Discount
+                  </h3>
                   <p className="text-[10px] text-slate-400 truncate max-w-[280px]">
-                    {selectedItemForDiscount.product.name} ({selectedItemForDiscount.variant.sku})
+                    {selectedItemForDiscount.product.name} (
+                    {selectedItemForDiscount.variant.sku})
                   </p>
                 </div>
               </div>
@@ -2854,10 +3373,15 @@ export default function PosTerminalPage() {
 
             <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 flex justify-between items-center text-xs">
               <span className="text-slate-400">
-                Gross Line ({selectedItemForDiscount.quantity} x LKR {selectedItemForDiscount.unitPrice.toFixed(2)}):
+                Gross Line ({selectedItemForDiscount.quantity} x LKR{" "}
+                {selectedItemForDiscount.unitPrice.toFixed(2)}):
               </span>
               <span className="font-bold text-white text-sm">
-                LKR {(selectedItemForDiscount.unitPrice * selectedItemForDiscount.quantity).toFixed(2)}
+                LKR{" "}
+                {(
+                  selectedItemForDiscount.unitPrice *
+                  selectedItemForDiscount.quantity
+                ).toFixed(2)}
               </span>
             </div>
 
@@ -2865,22 +3389,22 @@ export default function PosTerminalPage() {
             <div className="grid grid-cols-2 gap-2 bg-slate-950 p-1 rounded-xl border border-slate-800">
               <button
                 type="button"
-                onClick={() => setLineDiscountType('FIXED')}
+                onClick={() => setLineDiscountType("FIXED")}
                 className={`py-2 text-xs font-bold rounded-lg transition ${
-                  lineDiscountType === 'FIXED'
-                    ? 'bg-amber-600 text-white shadow'
-                    : 'text-slate-400 hover:text-white'
+                  lineDiscountType === "FIXED"
+                    ? "bg-amber-600 text-white shadow"
+                    : "text-slate-400 hover:text-white"
                 }`}
               >
                 Fixed Amount (LKR)
               </button>
               <button
                 type="button"
-                onClick={() => setLineDiscountType('PERCENT')}
+                onClick={() => setLineDiscountType("PERCENT")}
                 className={`py-2 text-xs font-bold rounded-lg transition ${
-                  lineDiscountType === 'PERCENT'
-                    ? 'bg-amber-600 text-white shadow'
-                    : 'text-slate-400 hover:text-white'
+                  lineDiscountType === "PERCENT"
+                    ? "bg-amber-600 text-white shadow"
+                    : "text-slate-400 hover:text-white"
                 }`}
               >
                 Percentage (%)
@@ -2890,15 +3414,19 @@ export default function PosTerminalPage() {
             {/* Input */}
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-300">
-                {lineDiscountType === 'FIXED' ? 'Discount Amount (LKR)' : 'Discount Rate (%)'}
+                {lineDiscountType === "FIXED"
+                  ? "Discount Amount (LKR)"
+                  : "Discount Rate (%)"}
               </label>
               <input
                 type="number"
                 min="0"
-                step={lineDiscountType === 'FIXED' ? '1' : '0.5'}
+                step={lineDiscountType === "FIXED" ? "1" : "0.5"}
                 value={lineDiscountInput}
                 onChange={(e) => setLineDiscountInput(e.target.value)}
-                placeholder={lineDiscountType === 'FIXED' ? 'e.g. 50' : 'e.g. 10'}
+                placeholder={
+                  lineDiscountType === "FIXED" ? "e.g. 50" : "e.g. 10"
+                }
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-white text-base font-semibold focus:outline-none focus:border-amber-500"
                 autoFocus
               />
@@ -2906,8 +3434,10 @@ export default function PosTerminalPage() {
 
             {/* Quick Chips */}
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] text-slate-400 uppercase font-semibold">Quick:</span>
-              {(lineDiscountType === 'FIXED'
+              <span className="text-[10px] text-slate-400 uppercase font-semibold">
+                Quick:
+              </span>
+              {(lineDiscountType === "FIXED"
                 ? [20, 50, 100, 200, 500]
                 : [5, 10, 15, 20, 25]
               ).map((chip) => (
@@ -2917,7 +3447,7 @@ export default function PosTerminalPage() {
                   onClick={() => setLineDiscountInput(String(chip))}
                   className="bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold px-2.5 py-1 rounded-lg border border-slate-700 transition"
                 >
-                  {lineDiscountType === 'FIXED' ? `LKR ${chip}` : `${chip}%`}
+                  {lineDiscountType === "FIXED" ? `LKR ${chip}` : `${chip}%`}
                 </button>
               ))}
             </div>
@@ -2925,11 +3455,16 @@ export default function PosTerminalPage() {
             {/* Live Preview */}
             {(() => {
               const val = parseFloat(lineDiscountInput) || 0;
-              const gross = selectedItemForDiscount.unitPrice * selectedItemForDiscount.quantity;
+              const gross =
+                selectedItemForDiscount.unitPrice *
+                selectedItemForDiscount.quantity;
               const disc =
-                lineDiscountType === 'FIXED'
+                lineDiscountType === "FIXED"
                   ? Math.min(gross, val)
-                  : Math.min(gross, Math.round(gross * (val / 100) * 100) / 100);
+                  : Math.min(
+                      gross,
+                      Math.round(gross * (val / 100) * 100) / 100,
+                    );
               const net = Math.max(0, gross - disc);
 
               return (
@@ -2940,7 +3475,9 @@ export default function PosTerminalPage() {
                   </div>
                   <div className="flex justify-between text-white font-semibold">
                     <span>Net Item Line:</span>
-                    <span className="text-emerald-400 font-bold">LKR {net.toFixed(2)}</span>
+                    <span className="text-emerald-400 font-bold">
+                      LKR {net.toFixed(2)}
+                    </span>
                   </div>
                 </div>
               );
@@ -2952,12 +3489,20 @@ export default function PosTerminalPage() {
                 type="button"
                 onClick={() => {
                   const val = parseFloat(lineDiscountInput) || 0;
-                  const gross = selectedItemForDiscount.unitPrice * selectedItemForDiscount.quantity;
+                  const gross =
+                    selectedItemForDiscount.unitPrice *
+                    selectedItemForDiscount.quantity;
                   const disc =
-                    lineDiscountType === 'FIXED'
+                    lineDiscountType === "FIXED"
                       ? Math.min(gross, val)
-                      : Math.min(gross, Math.round(gross * (val / 100) * 100) / 100);
-                  cart.setLineDiscount(selectedItemForDiscount.variant.id, disc);
+                      : Math.min(
+                          gross,
+                          Math.round(gross * (val / 100) * 100) / 100,
+                        );
+                  cart.setLineDiscount(
+                    selectedItemForDiscount.variant.id,
+                    disc,
+                  );
                   setSelectedItemForDiscount(null);
                 }}
                 className="flex-1 bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 rounded-xl transition text-xs"
@@ -2989,9 +3534,12 @@ export default function PosTerminalPage() {
               <div className="flex items-center space-x-2">
                 <Layers className="w-5 h-5 text-teal-400" />
                 <div>
-                  <h3 className="font-bold text-base text-white">Select Product Batch</h3>
+                  <h3 className="font-bold text-base text-white">
+                    Select Product Batch
+                  </h3>
                   <p className="text-xs text-slate-400">
-                    {selectedVariantForBatch.variantName} ({selectedVariantForBatch.sku})
+                    {selectedVariantForBatch.variantName} (
+                    {selectedVariantForBatch.sku})
                   </p>
                 </div>
               </div>
@@ -3004,19 +3552,24 @@ export default function PosTerminalPage() {
             </div>
 
             <p className="text-xs text-slate-400">
-              Prices and expiry dates can differ across batches. Choose an explicit batch below, or let the system sell the oldest batch (FIFO).
+              Prices and expiry dates can differ across batches. Choose an
+              explicit batch below, or let the system sell the oldest batch
+              (FIFO).
             </p>
 
             <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
               {(() => {
                 const now = new Date();
-                const nonExpired = (selectedVariantForBatch.batches || []).filter(
-                  (b) => !b.expiryDate || new Date(b.expiryDate) >= now,
-                );
+                const nonExpired = (
+                  selectedVariantForBatch.batches || []
+                ).filter((b) => !b.expiryDate || new Date(b.expiryDate) >= now);
 
                 return nonExpired.map((batch, idx) => {
                   const daysLeft = batch.expiryDate
-                    ? Math.ceil((new Date(batch.expiryDate).getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
+                    ? Math.ceil(
+                        (new Date(batch.expiryDate).getTime() - now.getTime()) /
+                          (1000 * 60 * 60 * 24),
+                      )
                     : null;
 
                   return (
@@ -3038,23 +3591,31 @@ export default function PosTerminalPage() {
                             <span
                               className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
                                 daysLeft <= 30
-                                  ? 'bg-amber-950 text-amber-300 border border-amber-800'
-                                  : 'bg-emerald-950 text-emerald-300 border border-emerald-800'
+                                  ? "bg-amber-950 text-amber-300 border border-amber-800"
+                                  : "bg-emerald-950 text-emerald-300 border border-emerald-800"
                               }`}
                             >
-                              {daysLeft <= 0 ? 'Exp today' : `${daysLeft}d left`}
+                              {daysLeft <= 0
+                                ? "Exp today"
+                                : `${daysLeft}d left`}
                             </span>
                           )}
                         </div>
                         <div className="text-[11px] text-slate-400">
-                          Stock On Hand: <span className="font-semibold text-white">{batch.quantityOnHand}</span>
-                          {batch.expiryDate && ` • Exp: ${new Date(batch.expiryDate).toISOString().slice(0, 10)}`}
+                          Stock On Hand:{" "}
+                          <span className="font-semibold text-white">
+                            {batch.quantityOnHand}
+                          </span>
+                          {batch.expiryDate &&
+                            ` • Exp: ${new Date(batch.expiryDate).toISOString().slice(0, 10)}`}
                         </div>
                       </div>
 
                       <div className="flex items-center space-x-3">
                         <div className="text-right">
-                          <div className="text-xs text-slate-500">Batch Price</div>
+                          <div className="text-xs text-slate-500">
+                            Batch Price
+                          </div>
                           <div className="text-sm font-black text-emerald-400 font-mono">
                             LKR {Number(batch.sellingPrice).toFixed(2)}
                           </div>
@@ -3064,11 +3625,22 @@ export default function PosTerminalPage() {
                           type="button"
                           onClick={() => {
                             if (isProductPickerOpen) {
-                              handleStageProductPick(selectedVariantForBatch, batch);
+                              handleStageProductPick(
+                                selectedVariantForBatch,
+                                batch,
+                              );
                             } else {
-                              const prod = products.find((p) => p.id === selectedVariantForBatch.productId);
+                              const prod = products.find(
+                                (p) =>
+                                  p.id === selectedVariantForBatch.productId,
+                              );
                               if (prod) {
-                                cart.addItem(selectedVariantForBatch, prod, 1, batch);
+                                cart.addItem(
+                                  selectedVariantForBatch,
+                                  prod,
+                                  1,
+                                  batch,
+                                );
                               }
                             }
                             setSelectedVariantForBatch(null);
@@ -3085,13 +3657,15 @@ export default function PosTerminalPage() {
             </div>
 
             <div className="pt-2 border-t border-slate-800 flex justify-end">
-                <button
+              <button
                 type="button"
                 onClick={() => {
                   if (isProductPickerOpen) {
                     handleStageProductPick(selectedVariantForBatch);
                   } else {
-                    const prod = products.find((p) => p.id === selectedVariantForBatch.productId);
+                    const prod = products.find(
+                      (p) => p.id === selectedVariantForBatch.productId,
+                    );
                     if (prod) {
                       cart.addItem(selectedVariantForBatch, prod, 1);
                     }
@@ -3118,9 +3692,11 @@ export default function PosTerminalPage() {
             >
               <div className="text-center space-y-1 border-b border-dashed border-slate-400 pb-3">
                 <h4 className="font-black text-sm tracking-tight text-slate-950 uppercase">
-                  {branch?.name || 'Retail Cloud POS'}
+                  {branch?.name || "Retail Cloud POS"}
                 </h4>
-                <p className="text-[10px] text-slate-600">Official Sales Receipt</p>
+                <p className="text-[10px] text-slate-600">
+                  Official Sales Receipt
+                </p>
                 <p className="text-[10px] font-bold text-slate-800">
                   Invoice: {cart.lastCompletedSale.invoiceNumber}
                 </p>
@@ -3132,16 +3708,19 @@ export default function PosTerminalPage() {
               <div className="space-y-1.5 py-2 border-b border-dashed border-slate-400">
                 {cart.lastCompletedSale.items.map((i: any, idx: number) => {
                   const qtyNum = Number(i.quantity || 0);
-                  const qtyFormatted = qtyNum.toLocaleString('en-US', {
+                  const qtyFormatted = qtyNum.toLocaleString("en-US", {
                     minimumFractionDigits: 0,
                     maximumFractionDigits: 3,
                   });
-                  const unit = i.variant?.product?.unit ? ` ${i.variant.product.unit}` : '';
+                  const unit = i.variant?.product?.unit
+                    ? ` ${i.variant.product.unit}`
+                    : "";
                   return (
                     <div key={idx} className="space-y-0.5">
                       <div className="flex justify-between items-start gap-2">
                         <span className="truncate text-slate-900 font-semibold">
-                          {qtyFormatted}{unit} x {i.variant?.product?.name || i.variant?.sku}
+                          {qtyFormatted}
+                          {unit} x {i.variant?.product?.name || i.variant?.sku}
                         </span>
                         <span className="shrink-0 font-bold font-mono text-slate-950">
                           LKR {Number(i.lineTotal).toFixed(2)}
@@ -3149,11 +3728,15 @@ export default function PosTerminalPage() {
                       </div>
                       <div className="flex justify-between text-[10px] text-slate-600">
                         <span>
-                          {i.batchNumber ? `Batch: #${i.batchNumber}` : ''}
-                          {i.expiryDate ? ` (Exp: ${new Date(i.expiryDate).toISOString().slice(0, 10)})` : ''}
+                          {i.batchNumber ? `Batch: #${i.batchNumber}` : ""}
+                          {i.expiryDate
+                            ? ` (Exp: ${new Date(i.expiryDate).toISOString().slice(0, 10)})`
+                            : ""}
                         </span>
                         {Number(i.discountAmount || 0) > 0 && (
-                          <span className="text-amber-800 font-bold">Disc: -LKR {Number(i.discountAmount).toFixed(2)}</span>
+                          <span className="text-amber-800 font-bold">
+                            Disc: -LKR {Number(i.discountAmount).toFixed(2)}
+                          </span>
                         )}
                       </div>
                     </div>
@@ -3165,17 +3748,25 @@ export default function PosTerminalPage() {
                 {Number(cart.lastCompletedSale.discountAmount || 0) > 0 && (
                   <div className="flex justify-between text-amber-800 font-semibold">
                     <span>Total Discount Savings:</span>
-                    <span>- LKR {Number(cart.lastCompletedSale.discountAmount).toFixed(2)}</span>
+                    <span>
+                      - LKR{" "}
+                      {Number(cart.lastCompletedSale.discountAmount).toFixed(2)}
+                    </span>
                   </div>
                 )}
                 <div className="flex justify-between font-black text-sm text-slate-950 pt-1">
                   <span>TOTAL DUE:</span>
-                  <span>LKR {Number(cart.lastCompletedSale.totalAmount).toFixed(2)}</span>
+                  <span>
+                    LKR {Number(cart.lastCompletedSale.totalAmount).toFixed(2)}
+                  </span>
                 </div>
                 {Number(cart.lastCompletedSale.changeGiven) > 0 && (
                   <div className="flex justify-between font-bold text-slate-700">
                     <span>Change Given:</span>
-                    <span>LKR {Number(cart.lastCompletedSale.changeGiven).toFixed(2)}</span>
+                    <span>
+                      LKR{" "}
+                      {Number(cart.lastCompletedSale.changeGiven).toFixed(2)}
+                    </span>
                   </div>
                 )}
               </div>
@@ -3183,7 +3774,9 @@ export default function PosTerminalPage() {
               <div className="text-center text-[10px] text-slate-600 space-y-0.5 pt-1">
                 <p>Thank you for shopping with us!</p>
                 <p>Exchange within 7 days with receipt.</p>
-                <p className="font-mono text-[9px] pt-1">*** {cart.lastCompletedSale.invoiceNumber} ***</p>
+                <p className="font-mono text-[9px] pt-1">
+                  *** {cart.lastCompletedSale.invoiceNumber} ***
+                </p>
               </div>
             </div>
 
@@ -3193,7 +3786,9 @@ export default function PosTerminalPage() {
                 <button
                   type="button"
                   onClick={async () => {
-                    const res = await useHardwareStore.getState().printSaleReceipt(cart.lastCompletedSale, branch);
+                    const res = await useHardwareStore
+                      .getState()
+                      .printSaleReceipt(cart.lastCompletedSale, branch);
                     setHardwareFeedback(res.message);
                     setTimeout(() => setHardwareFeedback(null), 3000);
                   }}
@@ -3219,7 +3814,9 @@ export default function PosTerminalPage() {
                 <button
                   type="button"
                   onClick={async () => {
-                    const res = await useHardwareStore.getState().kickCashDrawer();
+                    const res = await useHardwareStore
+                      .getState()
+                      .kickCashDrawer();
                     setHardwareFeedback(res.message);
                     setTimeout(() => setHardwareFeedback(null), 3000);
                   }}
@@ -3234,23 +3831,25 @@ export default function PosTerminalPage() {
                   type="button"
                   onClick={() => {
                     const sale = cart.lastCompletedSale;
-                    let txt = `RETAIL CLOUD POS\n${branch?.name || ''}\n`;
+                    let txt = `RETAIL CLOUD POS\n${branch?.name || ""}\n`;
                     txt += `Invoice #: ${sale.invoiceNumber}\n`;
                     txt += `Date: ${new Date().toLocaleString()}\n`;
                     txt += `--------------------------------\n`;
                     (sale.items || []).forEach((i: any) => {
                       const qtyNum = Number(i.quantity || 0);
-                      const qtyFormatted = qtyNum.toLocaleString('en-US', {
+                      const qtyFormatted = qtyNum.toLocaleString("en-US", {
                         minimumFractionDigits: 0,
                         maximumFractionDigits: 3,
                       });
-                      const unit = i.variant?.product?.unit ? ` ${i.variant.product.unit}` : '';
+                      const unit = i.variant?.product?.unit
+                        ? ` ${i.variant.product.unit}`
+                        : "";
                       txt += `${qtyFormatted}${unit} x ${i.variant?.product?.name || i.variant?.sku} - LKR ${Number(i.lineTotal).toFixed(2)}\n`;
                     });
                     txt += `--------------------------------\n`;
                     txt += `TOTAL DUE: LKR ${Number(sale.totalAmount).toFixed(2)}\n`;
-                    const blob = new Blob([txt], { type: 'text/plain' });
-                    const a = document.createElement('a');
+                    const blob = new Blob([txt], { type: "text/plain" });
+                    const a = document.createElement("a");
                     a.href = URL.createObjectURL(blob);
                     a.download = `Receipt-${sale.invoiceNumber}.txt`;
                     a.click();
@@ -3265,7 +3864,7 @@ export default function PosTerminalPage() {
               <div className="flex space-x-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => router.push('/invoices')}
+                  onClick={() => router.push("/invoices")}
                   className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-1.5 rounded-xl flex items-center justify-center space-x-1 text-[11px]"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -3324,6 +3923,104 @@ export default function PosTerminalPage() {
         onApplyVoucherToCart={handleApplyVoucherDirectly}
       />
 
+      {/* SAVE QUOTATION MODAL */}
+      {isSaveQuotationModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center space-x-2">
+                <FileText className="w-5 h-5 text-sky-400" />
+                <h3 className="text-base font-bold text-white">
+                  Save as Quotation Invoice
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSaveQuotationModalOpen(false)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleSaveAsQuotation}
+              className="space-y-4 text-xs"
+            >
+              {quotationSaveError && (
+                <div className="p-3 bg-rose-950 border border-rose-800 rounded-xl text-rose-200 flex items-center space-x-2">
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span>{quotationSaveError}</span>
+                </div>
+              )}
+
+              <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-1.5">
+                <div className="flex justify-between text-slate-400">
+                  <span>Customer:</span>
+                  <strong className="text-white">
+                    {cart.customer?.name || "Walk-in Customer"}
+                  </strong>
+                </div>
+                <div className="flex justify-between text-slate-400">
+                  <span>Items Quoted:</span>
+                  <strong className="text-white">
+                    {cart.items.length} line(s) · {totalCartUnits} qty
+                  </strong>
+                </div>
+                <div className="flex justify-between text-slate-400 pt-1 border-t border-slate-800">
+                  <span>Quoted Total:</span>
+                  <strong className="text-emerald-400 font-mono text-sm">
+                    LKR {grandTotal.toFixed(2)}
+                  </strong>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">
+                  Valid Until Date
+                </label>
+                <input
+                  type="date"
+                  value={quotationValidUntil}
+                  onChange={(e) => setQuotationValidUntil(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-sky-500"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">
+                  Quotation Notes / Terms
+                </label>
+                <textarea
+                  rows={2}
+                  value={quotationNotes}
+                  onChange={(e) => setQuotationNotes(e.target.value)}
+                  placeholder="Optional price validity notes or delivery terms..."
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-sky-500"
+                />
+              </div>
+
+              <div className="flex justify-end space-x-2.5 pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsSaveQuotationModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-700 bg-slate-950 text-slate-300 font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingQuotation}
+                  className="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-bold transition"
+                >
+                  {isSavingQuotation ? "Saving..." : "Save Quotation"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* QUICK REGISTER CUSTOMER MODAL */}
       {isQuickCustomerModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
@@ -3331,7 +4028,9 @@ export default function PosTerminalPage() {
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center space-x-2">
                 <UserPlus className="w-5 h-5 text-emerald-400" />
-                <h3 className="text-base font-bold text-white">Quick Register Customer</h3>
+                <h3 className="text-base font-bold text-white">
+                  Quick Register Customer
+                </h3>
               </div>
               <button
                 type="button"
@@ -3377,7 +4076,11 @@ export default function PosTerminalPage() {
                   pattern="\d{10}"
                   title="Enter 10 digits (e.g. 0771234567)"
                   value={quickCustPhone}
-                  onChange={(e) => setQuickCustPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                  onChange={(e) =>
+                    setQuickCustPhone(
+                      e.target.value.replace(/\D/g, "").slice(0, 10),
+                    )
+                  }
                   placeholder="0771234567"
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
                 />
@@ -3409,7 +4112,9 @@ export default function PosTerminalPage() {
                   disabled={isRegisteringCustomer}
                   className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition"
                 >
-                  {isRegisteringCustomer ? 'Registering...' : 'Register & Attach'}
+                  {isRegisteringCustomer
+                    ? "Registering..."
+                    : "Register & Attach"}
                 </button>
               </div>
             </form>

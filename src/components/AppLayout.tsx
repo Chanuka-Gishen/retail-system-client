@@ -82,6 +82,13 @@ export const navSections: NavParentSection[] = [
         description: 'Sales slips & tax invoices',
       },
       {
+        name: 'Quotations',
+        href: '/quotations',
+        icon: FileText,
+        badge: null,
+        description: 'Quote invoices & convert to sale',
+      },
+      {
         name: 'Customer Returns',
         href: '/returns',
         icon: Undo2,
