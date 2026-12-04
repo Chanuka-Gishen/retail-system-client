@@ -514,12 +514,21 @@ export default function PosTerminalPage() {
     setIsOnline(navigator.onLine);
     const onOnline = () => {
       setIsOnline(true);
-      triggerFullSync();
+      if (useAuthStore.getState().isAuthenticated) {
+        triggerFullSync();
+      }
     };
     const onOffline = () => setIsOnline(false);
 
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
+
+    if (!isAuthenticated) {
+      return () => {
+        window.removeEventListener("online", onOnline);
+        window.removeEventListener("offline", onOffline);
+      };
+    }
 
     // Initial load from Dexie cache & background delta sync
     const loadCatalog = async () => {
@@ -589,7 +598,7 @@ export default function PosTerminalPage() {
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
     };
-  }, []);
+  }, [isAuthenticated]);
 
   // Sync customerMode if cart already has an attached customer or restored held items
   useEffect(() => {

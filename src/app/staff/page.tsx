@@ -295,22 +295,22 @@ export default function StaffManagementPage() {
   const handleAddUserSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (quota && quota.isLimitReached) {
-      alert(`Plan limit reached (${quota.maxUsers} staff maximum). Please upgrade your plan.`);
+      setErrorMessage(`Plan limit reached (${quota.maxUsers} staff maximum). Please upgrade your plan.`);
       return;
     }
 
     if (!addUserForm.firstName.trim() || !addUserForm.lastName.trim() || !addUserForm.email.trim()) {
-      alert('First Name, Last Name and Email are required.');
+      setErrorMessage('First Name, Last Name and Email are required.');
       return;
     }
 
     if (!addUserForm.password || addUserForm.password.length < 8) {
-      alert('Password must be at least 8 characters long.');
+      setErrorMessage('Password must be at least 8 characters long.');
       return;
     }
 
     if (addUserForm.role === 'CUSTOM' && !addUserForm.customRoleId) {
-      alert('Please select a Custom Role.');
+      setErrorMessage('Please select a Custom Role.');
       return;
     }
 
@@ -501,7 +501,7 @@ export default function StaffManagementPage() {
   const handleRoleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!roleForm.name.trim()) {
-      alert('Role Name is required.');
+      setErrorMessage('Role Name is required.');
       return;
     }
 
@@ -1118,6 +1118,12 @@ export default function StaffManagementPage() {
             </div>
 
             <form onSubmit={handleAddUserSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+              {errorMessage && (
+                <div className="p-3 bg-rose-950 border border-rose-800 rounded-xl text-rose-300 text-xs flex items-center space-x-2">
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span>{errorMessage}</span>
+                </div>
+              )}
               {/* Quota Notice in Modal */}
               <div className="bg-emerald-950 border border-emerald-800 rounded-xl p-3 text-xs text-emerald-200 flex items-center justify-between">
                 <span>Subscription Plan: <strong>{quota?.planName || 'Standard'}</strong></span>
@@ -1609,6 +1615,12 @@ export default function StaffManagementPage() {
             </div>
 
             <form onSubmit={handleRoleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+              {errorMessage && (
+                <div className="p-3 bg-rose-950 border border-rose-800 rounded-xl text-rose-300 text-xs flex items-center space-x-2">
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span>{errorMessage}</span>
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">

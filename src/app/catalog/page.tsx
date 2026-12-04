@@ -16,7 +16,11 @@ import {
   Lock,
 } from 'lucide-react';
 import { apiClient } from '../../lib/api-client';
-import { useAuthStore, isMerchantOwnerOrSuperAdmin } from '../../lib/auth-store';
+import {
+  useAuthStore,
+  isMerchantOwnerOrSuperAdmin,
+  useHasMounted,
+} from '../../lib/auth-store';
 import { pullCatalogDelta } from '../../lib/pos-db';
 import { Pagination } from '../../components/Pagination';
 import { TableSkeleton } from '../../components/TableSkeleton';
@@ -24,8 +28,9 @@ import { EmptyState } from '../../components/EmptyState';
 
 export default function CatalogPage() {
   const router = useRouter();
+  const mounted = useHasMounted();
   const { isAuthenticated, user } = useAuthStore();
-  const isMerchantOwner = isMerchantOwnerOrSuperAdmin(user);
+  const isMerchantOwner = mounted && isMerchantOwnerOrSuperAdmin(user);
 
   const [items, setItems] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
@@ -163,6 +168,21 @@ export default function CatalogPage() {
   // Submit Add Item
   const handleAddItem = async (e: React.FormEvent) => {
     e.preventDefault();
+    const costVal = newCostPrice.trim() === '' ? 0 : parseFloat(newCostPrice);
+    const sellingVal = parseFloat(newSellingPrice);
+    const pcsVal = parseInt(newPiecesPerCarton, 10);
+    if (!newName.trim()) {
+      setErrorMsg('Item name is required');
+      return;
+    }
+    if (!Number.isFinite(costVal) || costVal < 0 || !Number.isFinite(sellingVal) || sellingVal < 0) {
+      setErrorMsg('Cost price and selling price must be valid non-negative numbers');
+      return;
+    }
+    if (!Number.isFinite(pcsVal) || pcsVal < 1) {
+      setErrorMsg('Pieces per carton must be at least 1');
+      return;
+    }
     setIsSubmitting(true);
     setErrorMsg(null);
 
@@ -562,6 +582,12 @@ export default function CatalogPage() {
             </div>
 
             <form onSubmit={handleAddItem} className="space-y-4">
+              {errorMsg && (
+                <div className="p-3 bg-rose-950 border border-rose-800 rounded-xl text-rose-300 text-xs flex items-center space-x-2">
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">

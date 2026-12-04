@@ -162,6 +162,13 @@ const POS_CATALOG_SCHEMA_VERSION = '2';
 
 export async function pullCatalogDelta(): Promise<{ count: number; watermark: string }> {
   try {
+    if (
+      typeof window !== 'undefined' &&
+      !useAuthStore.getState().isAuthenticated &&
+      !localStorage.getItem('retail_access_token')
+    ) {
+      return { count: 0, watermark: '' };
+    }
     const localProductCount = await posDb.products.count();
     const schemaVersion =
       typeof window !== 'undefined' ? localStorage.getItem('pos_catalog_schema_version') : null;

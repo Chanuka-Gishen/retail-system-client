@@ -13,7 +13,11 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { apiClient } from '../../lib/api-client';
-import { useAuthStore, isMerchantOwnerOrSuperAdmin } from '../../lib/auth-store';
+import {
+  useAuthStore,
+  isMerchantOwnerOrSuperAdmin,
+  useHasMounted,
+} from '../../lib/auth-store';
 
 interface MerchantSettingsData {
   merchantId: string;
@@ -35,8 +39,9 @@ const DEFAULT_SETTINGS = {
 
 export default function StoreSettingsPage() {
   const router = useRouter();
+  const mounted = useHasMounted();
   const { user, isAuthenticated } = useAuthStore();
-  const isOwner = isMerchantOwnerOrSuperAdmin(user);
+  const isOwner = mounted && isMerchantOwnerOrSuperAdmin(user);
 
   const [settings, setSettings] = useState<MerchantSettingsData | null>(null);
   const [loyaltyPointValue, setLoyaltyPointValue] = useState<string>('1');
@@ -158,7 +163,7 @@ export default function StoreSettingsPage() {
         )}
       </div>
 
-      {!isOwner && (
+      {mounted && !isOwner && (
         <div className="bg-amber-950/60 border border-amber-800 rounded-xl p-4 flex items-center gap-3 text-amber-200 text-sm">
           <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0" />
           <span>

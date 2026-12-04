@@ -135,6 +135,16 @@ export default function AccountingPage() {
   // Handle Add Account
   const handleAddAccount = async (e: React.FormEvent) => {
     e.preventDefault();
+    const code = newAccCode.trim();
+    const title = newAccName.trim();
+    if (!code || !/^\d+$/.test(code)) {
+      setErrorMsg('Account code must be a non-empty numeric value (e.g. 1040)');
+      return;
+    }
+    if (!title) {
+      setErrorMsg('Account title / name is required');
+      return;
+    }
     setIsSubmitting(true);
     setErrorMsg(null);
 
@@ -142,8 +152,8 @@ export default function AccountingPage() {
       await apiClient('/accounting/accounts', {
         method: 'POST',
         body: {
-          accountCode: newAccCode.trim(),
-          accountName: newAccName.trim(),
+          accountCode: code,
+          accountName: title,
           category: newAccCat,
         },
       });
@@ -749,6 +759,12 @@ export default function AccountingPage() {
             </div>
 
             <form onSubmit={handleAddAccount} className="space-y-4">
+              {errorMsg && (
+                <div className="p-2.5 bg-rose-950 border border-rose-800 rounded-xl text-rose-300 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
                   Account Code (Numeric) *

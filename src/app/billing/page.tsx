@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   CreditCard,
@@ -127,7 +128,8 @@ interface BillingOverviewData {
 }
 
 export default function MerchantBillingPage() {
-  const { user } = useAuthStore();
+  const router = useRouter();
+  const { user, isAuthenticated } = useAuthStore();
 
   const [data, setData] = useState<BillingOverviewData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -272,8 +274,12 @@ export default function MerchantBillingPage() {
   }, [user]);
 
   useEffect(() => {
+    if (!isAuthenticated) {
+      router.push('/login');
+      return;
+    }
     fetchOverview();
-  }, [fetchOverview]);
+  }, [isAuthenticated, router, fetchOverview]);
 
   const handleOpenSlipModal = (invoice: SubscriptionInvoice) => {
     setSelectedInvoice(invoice);
@@ -289,6 +295,15 @@ export default function MerchantBillingPage() {
   const handleSubmitSlip = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedInvoice) return;
+    const submittedAmt = Number(slipForm.amountSubmitted);
+    if (!Number.isFinite(submittedAmt) || submittedAmt <= 0) {
+      setErrorMessage('Submitted amount must be greater than zero.');
+      return;
+    }
+    if (!slipForm.bankSlipUrl.trim()) {
+      setErrorMessage('Bank slip URL or reference attachment is required.');
+      return;
+    }
     setIsSubmittingSlip(true);
     setErrorMessage(null);
 

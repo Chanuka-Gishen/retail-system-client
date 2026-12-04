@@ -23,7 +23,11 @@ import {
   ScanLine,
 } from 'lucide-react';
 import { apiClient } from '../../../lib/api-client';
-import { useAuthStore, isMerchantOwnerOrSuperAdmin } from '../../../lib/auth-store';
+import {
+  useAuthStore,
+  isMerchantOwnerOrSuperAdmin,
+  useHasMounted,
+} from '../../../lib/auth-store';
 
 interface StocktakeItem {
   variantId: string;
@@ -44,8 +48,9 @@ const STORAGE_KEY = 'retail_pos_active_stocktake_session';
 
 export default function StocktakePage() {
   const router = useRouter();
+  const mounted = useHasMounted();
   const { isAuthenticated, user } = useAuthStore();
-  const canAdjustStock = isMerchantOwnerOrSuperAdmin(user);
+  const canAdjustStock = mounted && isMerchantOwnerOrSuperAdmin(user);
   const scanInputRef = useRef<HTMLInputElement>(null);
 
   // Warehouses

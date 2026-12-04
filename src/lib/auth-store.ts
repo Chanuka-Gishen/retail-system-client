@@ -1,4 +1,13 @@
+import { useState, useEffect } from 'react';
 import { create } from 'zustand';
+
+export function useHasMounted(): boolean {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+  return mounted;
+}
 
 export interface UserProfile {
   id: string;

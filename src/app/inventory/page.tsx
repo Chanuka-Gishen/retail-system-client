@@ -21,15 +21,20 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { apiClient } from '../../lib/api-client';
-import { useAuthStore, isMerchantOwnerOrSuperAdmin } from '../../lib/auth-store';
+import {
+  useAuthStore,
+  isMerchantOwnerOrSuperAdmin,
+  useHasMounted,
+} from '../../lib/auth-store';
 import { Pagination } from '../../components/Pagination';
 import { TableSkeleton } from '../../components/TableSkeleton';
 import { EmptyState } from '../../components/EmptyState';
 
 export default function InventoryPage() {
   const router = useRouter();
+  const mounted = useHasMounted();
   const { isAuthenticated, user } = useAuthStore();
-  const canAdjustStock = isMerchantOwnerOrSuperAdmin(user);
+  const canAdjustStock = mounted && isMerchantOwnerOrSuperAdmin(user);
 
   const [activeTab, setActiveTab] = useState<'BALANCES' | 'BATCHES'>('BALANCES');
   const [warehouses, setWarehouses] = useState<any[]>([]);
@@ -213,11 +218,19 @@ export default function InventoryPage() {
       setErrorMsg('Please select a warehouse and variant');
       return;
     }
+    const qty = parseFloat(adjQuantity);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      setErrorMsg('Adjustment quantity must be greater than zero');
+      return;
+    }
+    if (!adjReason.trim()) {
+      setErrorMsg('Please provide a reason for the stock adjustment');
+      return;
+    }
     setIsSubmitting(true);
     setErrorMsg(null);
 
     try {
-      const qty = parseFloat(adjQuantity);
       await apiClient('/inventory/adjustments', {
         method: 'POST',
         body: {
@@ -246,8 +259,19 @@ export default function InventoryPage() {
   // Submit Create New Batch
   const handleCreateBatch = async (e: React.FormEvent) => {
     e.preventDefault();
+    const costVal = newBatchCost.trim() === '' ? 0 : parseFloat(newBatchCost);
+    const priceVal = parseFloat(newBatchPrice);
+    const qtyVal = parseFloat(newBatchQty);
     if (!newBatchWhId || !newBatchVarId || !newBatchNo.trim()) {
       setErrorMsg('Please fill in all required batch fields');
+      return;
+    }
+    if (!Number.isFinite(qtyVal) || qtyVal <= 0) {
+      setErrorMsg('Initial batch quantity must be greater than zero');
+      return;
+    }
+    if (!Number.isFinite(costVal) || costVal < 0 || !Number.isFinite(priceVal) || priceVal < 0) {
+      setErrorMsg('Batch cost and selling prices cannot be negative');
       return;
     }
     setIsCreatingBatch(true);
@@ -791,6 +815,12 @@ export default function InventoryPage() {
             </div>
 
             <form onSubmit={handleCreateBatch} className="space-y-4">
+              {errorMsg && (
+                <div className="p-2.5 bg-rose-950 border border-rose-800 rounded-xl text-rose-300 text-xs flex items-center space-x-2">
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
                   Target Warehouse *
@@ -1034,6 +1064,12 @@ export default function InventoryPage() {
             </div>
 
             <form onSubmit={handleStockAdjustment} className="space-y-4">
+              {errorMsg && (
+                <div className="p-2.5 bg-rose-950 border border-rose-800 rounded-xl text-rose-300 text-xs flex items-center space-x-2">
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
                   Target Warehouse *

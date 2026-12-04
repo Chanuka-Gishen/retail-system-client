@@ -128,8 +128,15 @@ export async function apiClient<T = any>(
     body: serializedBody,
   });
 
-  // Reactive refresh: if request returned 401 Unauthorized and this is not an auth route
-  if (res.status === 401 && !isAuthRoute && !options.skipAuthRefresh) {
+  // Reactive refresh: only attempt refresh if a token or refresh token exists locally
+  const hasStoredRefresh =
+    typeof window !== 'undefined' && Boolean(localStorage.getItem('retail_refresh_token'));
+  if (
+    res.status === 401 &&
+    !isAuthRoute &&
+    !options.skipAuthRefresh &&
+    (token || hasStoredRefresh)
+  ) {
     const freshToken = await performTokenRefresh();
     if (freshToken) {
       // Retry original request with fresh token

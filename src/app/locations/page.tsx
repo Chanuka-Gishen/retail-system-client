@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   Building2,
@@ -19,7 +20,11 @@ import {
   Star,
 } from 'lucide-react';
 import { apiClient } from '../../lib/api-client';
-import { useAuthStore, isMerchantOwnerOrSuperAdmin } from '../../lib/auth-store';
+import {
+  useAuthStore,
+  isMerchantOwnerOrSuperAdmin,
+  useHasMounted,
+} from '../../lib/auth-store';
 import { TableSkeleton } from '../../components/TableSkeleton';
 import { EmptyState } from '../../components/EmptyState';
 
@@ -72,8 +77,10 @@ interface BillingOverviewQuota {
 }
 
 export default function LocationsManagementPage() {
-  const { user } = useAuthStore();
-  const isOwner = isMerchantOwnerOrSuperAdmin(user);
+  const router = useRouter();
+  const mounted = useHasMounted();
+  const { user, isAuthenticated } = useAuthStore();
+  const isOwner = mounted && isMerchantOwnerOrSuperAdmin(user);
 
   const [branches, setBranches] = useState<BranchRecord[]>([]);
   const [warehouses, setWarehouses] = useState<WarehouseRecord[]>([]);
@@ -138,8 +145,12 @@ export default function LocationsManagementPage() {
   }, []);
 
   useEffect(() => {
+    if (!isAuthenticated) {
+      router.push('/login');
+      return;
+    }
     loadLocations();
-  }, [loadLocations]);
+  }, [isAuthenticated, router, loadLocations]);
 
   const branchQuota = billing?.quotas?.branches || {
     current: branches.length,
@@ -190,6 +201,14 @@ export default function LocationsManagementPage() {
   const handleSaveBranch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isOwner) return;
+    if (!editingBranch && branchForm.code.trim().length < 2) {
+      setBranchModalError('Branch code must be at least 2 characters.');
+      return;
+    }
+    if (!branchForm.name.trim()) {
+      setBranchModalError('Store name is required.');
+      return;
+    }
     setIsSavingBranch(true);
     setBranchModalError(null);
     try {
@@ -264,6 +283,14 @@ export default function LocationsManagementPage() {
   const handleSaveWarehouse = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isOwner) return;
+    if (!editingWarehouse && warehouseForm.code.trim().length < 2) {
+      setWarehouseModalError('Warehouse code must be at least 2 characters.');
+      return;
+    }
+    if (!warehouseForm.name.trim()) {
+      setWarehouseModalError('Warehouse name is required.');
+      return;
+    }
     setIsSavingWarehouse(true);
     setWarehouseModalError(null);
     try {
@@ -357,7 +384,7 @@ export default function LocationsManagementPage() {
       </div>
 
       {/* Owner Permission Notice */}
-      {!isOwner && (
+      {mounted && !isOwner && (
         <div className="bg-amber-950/60 border border-amber-800/80 text-amber-200 px-4 py-3 rounded-xl flex items-center space-x-3 text-xs">
           <Lock className="w-4 h-4 text-amber-400 shrink-0" />
           <span>

@@ -23,7 +23,11 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { apiClient } from '../../lib/api-client';
-import { useAuthStore, canAccessPath } from '../../lib/auth-store';
+import {
+  useAuthStore,
+  canAccessPath,
+  useHasMounted,
+} from '../../lib/auth-store';
 
 interface ChequeItem {
   id: string;
@@ -65,7 +69,9 @@ interface ChequePendingSummary {
 
 export default function DashboardPage() {
   const router = useRouter();
+  const mounted = useHasMounted();
   const { user, branch, isAuthenticated } = useAuthStore();
+  const renderUser = mounted ? user : null;
   const [salesStats, setSalesStats] = useState({ totalSales: 0, todayRevenue: 0 });
   const [customerCount, setCustomerCount] = useState(0);
 
@@ -108,8 +114,10 @@ export default function DashboardPage() {
   };
 
   useEffect(() => {
-    fetchDashboardMetrics();
-  }, []);
+    if (isAuthenticated) {
+      fetchDashboardMetrics();
+    }
+  }, [isAuthenticated]);
 
   const getMaturityBadge = (maturityDateStr: string) => {
     const today = new Date();
@@ -223,10 +231,10 @@ export default function DashboardPage() {
             Store Performance Overview
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            Branch: <span className="text-blue-400 font-semibold">{branch?.name || 'Main Flagship'}</span>
+            Branch: <span className="text-blue-400 font-semibold">{mounted && branch?.name ? branch.name : 'Main Flagship'}</span>
           </p>
         </div>
-        {canAccessPath(user, '/pos') && (
+        {mounted && canAccessPath(user, '/pos') && (
           <Link
             href="/pos"
             className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-5 rounded-xl flex items-center space-x-2 transition text-sm"
@@ -279,7 +287,7 @@ export default function DashboardPage() {
         </div>
 
         {/* Pending Cheques KPI Card */}
-        {canAccessPath(user, '/purchasing/payments') && (
+        {canAccessPath(renderUser, '/purchasing/payments') && (
           <Link
             href="/purchasing/payments"
             className="bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-amber-600 rounded-xl p-5 space-y-2 transition group block"
@@ -318,7 +326,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Cheque Obligations & Maturity Tracker Section */}
-      {canAccessPath(user, '/purchasing/payments') && (
+      {canAccessPath(renderUser, '/purchasing/payments') && (
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5 shadow-sm">
         {/* Section Header */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
@@ -617,7 +625,7 @@ export default function DashboardPage() {
 
       {/* Quick Navigation Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 pt-2">
-        {canAccessPath(user, '/invoices') && (
+        {canAccessPath(renderUser, '/invoices') && (
           <Link
             href="/invoices"
             className="bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 rounded-xl p-5 transition group"
@@ -634,7 +642,7 @@ export default function DashboardPage() {
           </Link>
         )}
 
-        {canAccessPath(user, '/catalog') && (
+        {canAccessPath(renderUser, '/catalog') && (
           <Link
             href="/catalog"
             className="bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 rounded-xl p-5 transition group"
@@ -651,7 +659,7 @@ export default function DashboardPage() {
           </Link>
         )}
 
-        {canAccessPath(user, '/inventory') && (
+        {canAccessPath(renderUser, '/inventory') && (
           <Link
             href="/inventory"
             className="bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 rounded-xl p-5 transition group"
@@ -668,7 +676,7 @@ export default function DashboardPage() {
           </Link>
         )}
 
-        {canAccessPath(user, '/purchasing/payments') && (
+        {canAccessPath(renderUser, '/purchasing/payments') && (
           <Link
             href="/purchasing/payments"
             className="bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 rounded-xl p-5 transition group"
@@ -685,7 +693,7 @@ export default function DashboardPage() {
           </Link>
         )}
 
-        {canAccessPath(user, '/accounting') && (
+        {canAccessPath(renderUser, '/accounting') && (
           <Link
             href="/accounting"
             className="bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 rounded-xl p-5 transition group"

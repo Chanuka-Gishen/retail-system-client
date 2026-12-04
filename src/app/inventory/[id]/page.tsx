@@ -24,14 +24,19 @@ import {
   Package,
 } from 'lucide-react';
 import { apiClient } from '../../../lib/api-client';
-import { useAuthStore, isMerchantOwnerOrSuperAdmin } from '../../../lib/auth-store';
+import {
+  useAuthStore,
+  isMerchantOwnerOrSuperAdmin,
+  useHasMounted,
+} from '../../../lib/auth-store';
 import { BarcodeSvg } from '../../../components/BarcodeSvg';
 
 export default function InventoryItemDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const mounted = useHasMounted();
   const { isAuthenticated, user } = useAuthStore();
-  const canAdjustStock = isMerchantOwnerOrSuperAdmin(user);
+  const canAdjustStock = mounted && isMerchantOwnerOrSuperAdmin(user);
   const variantId = params.id as string;
 
   const [isLoading, setIsLoading] = useState(true);

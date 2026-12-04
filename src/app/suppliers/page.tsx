@@ -21,7 +21,11 @@ import {
   Lock,
 } from 'lucide-react';
 import { apiClient } from '../../lib/api-client';
-import { useAuthStore, isMerchantOwnerOrSuperAdmin } from '../../lib/auth-store';
+import {
+  useAuthStore,
+  isMerchantOwnerOrSuperAdmin,
+  useHasMounted,
+} from '../../lib/auth-store';
 import { Pagination } from '../../components/Pagination';
 import { TableSkeleton } from '../../components/TableSkeleton';
 import { EmptyState } from '../../components/EmptyState';
@@ -31,8 +35,9 @@ const CONTACT_PHONE_MSG = 'Contact number must be 10 digits starting with 0 (e.g
 
 export default function SuppliersPage() {
   const router = useRouter();
+  const mounted = useHasMounted();
   const { isAuthenticated, user } = useAuthStore();
-  const isMerchantOwner = isMerchantOwnerOrSuperAdmin(user);
+  const isMerchantOwner = mounted && isMerchantOwnerOrSuperAdmin(user);
 
   // State
   const [suppliers, setSuppliers] = useState<any[]>([]);
