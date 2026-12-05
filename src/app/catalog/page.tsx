@@ -31,6 +31,7 @@ export default function CatalogPage() {
   const mounted = useHasMounted();
   const { isAuthenticated, user } = useAuthStore();
   const isMerchantOwner = mounted && isMerchantOwnerOrSuperAdmin(user);
+  const [shopType, setShopType] = useState<'RETAIL' | 'MOBILE_ELECTRONICS'>('RETAIL');
 
   const [items, setItems] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
@@ -53,6 +54,9 @@ export default function CatalogPage() {
 
   // Add Item Form fields
   const [newCode, setNewCode] = useState('');
+  const [newIdentifierType, setNewIdentifierType] = useState<'SKU' | 'IMEI' | 'SERIAL'>('SKU');
+  const [newImeiNumber, setNewImeiNumber] = useState('');
+  const [newSerialNumber, setNewSerialNumber] = useState('');
   const [newName, setNewName] = useState('');
   const [newCategoryId, setNewCategoryId] = useState('');
   const [newUnit, setNewUnit] = useState('PCS');
@@ -64,6 +68,9 @@ export default function CatalogPage() {
 
   // Edit Item Form fields
   const [editName, setEditName] = useState('');
+  const [editIdentifierType, setEditIdentifierType] = useState<'SKU' | 'IMEI' | 'SERIAL'>('SKU');
+  const [editImeiNumber, setEditImeiNumber] = useState('');
+  const [editSerialNumber, setEditSerialNumber] = useState('');
   const [editCategoryId, setEditCategoryId] = useState('');
   const [editUnit, setEditUnit] = useState('PCS');
   const [editPiecesPerCarton, setEditPiecesPerCarton] = useState('1');
@@ -146,6 +153,15 @@ export default function CatalogPage() {
     if (isAuthenticated) {
       fetchCategories();
       fetchTaxProfiles();
+      apiClient<any>('/merchant/settings')
+        .then((s) => {
+          const st = s?.shopType === 'MOBILE_ELECTRONICS' ? 'MOBILE_ELECTRONICS' : 'RETAIL';
+          setShopType(st);
+          if (st === 'MOBILE_ELECTRONICS') {
+            setNewIdentifierType('IMEI');
+          }
+        })
+        .catch(() => {});
     }
   }, [isAuthenticated]);
 
@@ -154,6 +170,9 @@ export default function CatalogPage() {
     setEditingItem(p);
     const mainVariant = p.variants?.[0];
     setEditName(p.name || '');
+    setEditIdentifierType((p.itemIdentifierType as any) || (mainVariant?.imeiNumber ? 'IMEI' : mainVariant?.serialNumber ? 'SERIAL' : 'SKU'));
+    setEditImeiNumber(mainVariant?.imeiNumber || '');
+    setEditSerialNumber(mainVariant?.serialNumber || '');
     setEditCategoryId(p.categoryId || '');
     setEditUnit(p.unit || 'PCS');
     const pcsPerCtn = mainVariant?.piecesPerCarton || p.piecesPerCarton || 1;
@@ -190,6 +209,9 @@ export default function CatalogPage() {
       const pcsPerCarton = Math.max(1, parseInt(newPiecesPerCarton, 10) || 1);
       const payload: any = {
         code: newCode.trim() ? newCode.trim().toUpperCase() : undefined,
+        itemIdentifierType: newIdentifierType,
+        imeiNumber: newImeiNumber.trim() || undefined,
+        serialNumber: newSerialNumber.trim() || undefined,
         name: newName.trim(),
         categoryId: newCategoryId || undefined,
         unit: newUnit,
@@ -210,6 +232,8 @@ export default function CatalogPage() {
 
       // Reset form
       setNewCode('');
+      setNewImeiNumber('');
+      setNewSerialNumber('');
       setNewName('');
       setNewCategoryId('');
       setNewPiecesPerCarton('1');
@@ -240,6 +264,7 @@ export default function CatalogPage() {
         method: 'PUT',
         body: {
           name: editName.trim(),
+          itemIdentifierType: editIdentifierType,
           categoryId: editCategoryId || null,
           taxProfileId: editTaxProfileId || null,
           unit: editUnit,
@@ -255,7 +280,9 @@ export default function CatalogPage() {
             variantName: editName.trim(),
             costPrice: parseFloat(editCostPrice) || 0,
             sellingPrice: parseFloat(editSellingPrice) || 0,
-            barcode: editBarcode.trim() || undefined,
+            barcode: editBarcode.trim() || null,
+            imeiNumber: editImeiNumber.trim() || null,
+            serialNumber: editSerialNumber.trim() || null,
             piecesPerCarton: pcsPerCarton,
           },
         });
@@ -416,7 +443,7 @@ export default function CatalogPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter items by name, SKU, or barcode..."
+            placeholder="Filter items by name, SKU, barcode, IMEI, or serial number..."
             className="bg-transparent w-full text-white placeholder-slate-500 text-sm focus:outline-none"
           />
           {search && (
@@ -494,6 +521,16 @@ export default function CatalogPage() {
                         {mainVariant?.barcode && (
                           <div className="text-[10px] text-slate-500 font-mono">
                             BC: {mainVariant.barcode}
+                          </div>
+                        )}
+                        {mainVariant?.imeiNumber && (
+                          <div className="text-[10px] text-sky-400 font-mono">
+                            IMEI: {mainVariant.imeiNumber}
+                          </div>
+                        )}
+                        {mainVariant?.serialNumber && (
+                          <div className="text-[10px] text-indigo-400 font-mono">
+                            SN: {mainVariant.serialNumber}
                           </div>
                         )}
                       </td>
@@ -591,7 +628,21 @@ export default function CatalogPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Item Code / SKU <span className="text-slate-500 font-normal">(Optional)</span>
+                    Identifier Mode ({shopType === 'MOBILE_ELECTRONICS' ? 'Electronics Shop' : 'Retail Shop'})
+                  </label>
+                  <select
+                    value={newIdentifierType}
+                    onChange={(e) => setNewIdentifierType(e.target.value as any)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                  >
+                    <option value="SKU">Product Code / SKU</option>
+                    <option value="IMEI">IMEI Number (Mobile / Phone)</option>
+                    <option value="SERIAL">Serial / Part Number (Electronics)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Product Code / SKU <span className="text-slate-500 font-normal">(Auto if blank)</span>
                   </label>
                   <input
                     type="text"
@@ -601,25 +652,55 @@ export default function CatalogPage() {
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Category
-                  </label>
-                  <select
-                    value={newCategoryId}
-                    onChange={(e) => setNewCategoryId(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
-                  >
-                    <option value="">Uncategorized</option>
-                    {categories
-                      .filter((c) => c.isActive !== false)
-                      .map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                  </select>
+              </div>
+
+              {(newIdentifierType !== 'SKU' || shopType === 'MOBILE_ELECTRONICS') && (
+                <div className="grid grid-cols-2 gap-4 bg-sky-950/20 border border-sky-900/50 rounded-xl p-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-sky-300 mb-1">
+                      IMEI Number
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 356789101234567"
+                      value={newImeiNumber}
+                      onChange={(e) => setNewImeiNumber(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-sky-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-indigo-300 mb-1">
+                      Serial Number
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. SN-APPL-998821"
+                      value={newSerialNumber}
+                      onChange={(e) => setNewSerialNumber(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
                 </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Category
+                </label>
+                <select
+                  value={newCategoryId}
+                  onChange={(e) => setNewCategoryId(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                >
+                  <option value="">Uncategorized</option>
+                  {categories
+                    .filter((c) => c.isActive !== false)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                </select>
               </div>
 
               <div>
@@ -840,6 +921,47 @@ export default function CatalogPage() {
                     value={editPiecesPerCarton}
                     onChange={(e) => setEditPiecesPerCarton(e.target.value)}
                     className="w-full bg-slate-950 border border-indigo-800/70 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Identifier Mode
+                  </label>
+                  <select
+                    value={editIdentifierType}
+                    onChange={(e) => setEditIdentifierType(e.target.value as any)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  >
+                    <option value="SKU">Product Code / SKU</option>
+                    <option value="IMEI">IMEI Number</option>
+                    <option value="SERIAL">Serial Number</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-sky-300 mb-1">
+                    IMEI Number
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="IMEI..."
+                    value={editImeiNumber}
+                    onChange={(e) => setEditImeiNumber(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-sky-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-indigo-300 mb-1">
+                    Serial Number
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Serial #..."
+                    value={editSerialNumber}
+                    onChange={(e) => setEditSerialNumber(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-indigo-500"
                   />
                 </div>
               </div>

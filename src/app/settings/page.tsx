@@ -11,6 +11,8 @@ import {
   CheckCircle2,
   AlertCircle,
   ShieldAlert,
+  Store,
+  Smartphone,
 } from 'lucide-react';
 import { apiClient } from '../../lib/api-client';
 import {
@@ -26,12 +28,14 @@ interface MerchantSettingsData {
   tradeName?: string | null;
   currency: string;
   timezone: string;
+  shopType: 'RETAIL' | 'MOBILE_ELECTRONICS';
   loyaltyPointValue: number;
   loyaltyEarnAmount: number;
   exchangeVoucherExpiryHours: number;
 }
 
 const DEFAULT_SETTINGS = {
+  shopType: 'RETAIL' as const,
   loyaltyPointValue: 1,
   loyaltyEarnAmount: 100,
   exchangeVoucherExpiryHours: 24,
@@ -44,6 +48,7 @@ export default function StoreSettingsPage() {
   const isOwner = mounted && isMerchantOwnerOrSuperAdmin(user);
 
   const [settings, setSettings] = useState<MerchantSettingsData | null>(null);
+  const [shopType, setShopType] = useState<'RETAIL' | 'MOBILE_ELECTRONICS'>('RETAIL');
   const [loyaltyPointValue, setLoyaltyPointValue] = useState<string>('1');
   const [loyaltyEarnAmount, setLoyaltyEarnAmount] = useState<string>('100');
   const [exchangeVoucherExpiryHours, setExchangeVoucherExpiryHours] = useState<string>('24');
@@ -65,6 +70,7 @@ export default function StoreSettingsPage() {
     try {
       const data = await apiClient<MerchantSettingsData>('/merchant/settings');
       setSettings(data);
+      setShopType(data.shopType === 'MOBILE_ELECTRONICS' ? 'MOBILE_ELECTRONICS' : 'RETAIL');
       setLoyaltyPointValue(String(Number(data.loyaltyPointValue ?? DEFAULT_SETTINGS.loyaltyPointValue)));
       setLoyaltyEarnAmount(String(Number(data.loyaltyEarnAmount ?? DEFAULT_SETTINGS.loyaltyEarnAmount)));
       setExchangeVoucherExpiryHours(
@@ -110,16 +116,21 @@ export default function StoreSettingsPage() {
       const updated = await apiClient<MerchantSettingsData>('/merchant/settings', {
         method: 'PUT',
         body: {
+          shopType,
           loyaltyPointValue: pv,
           loyaltyEarnAmount: ea,
           exchangeVoucherExpiryHours: exp,
         },
       });
       setSettings(updated);
+      setShopType(updated.shopType === 'MOBILE_ELECTRONICS' ? 'MOBILE_ELECTRONICS' : 'RETAIL');
+      if (user) {
+        useAuthStore.getState().setUser({ ...user, shopType: updated.shopType });
+      }
       setLoyaltyPointValue(String(Number(updated.loyaltyPointValue)));
       setLoyaltyEarnAmount(String(Number(updated.loyaltyEarnAmount)));
       setExchangeVoucherExpiryHours(String(Number(updated.exchangeVoucherExpiryHours)));
-      setSuccessMsg('Store configuration updated successfully! POS terminals will use the new rules.');
+      setSuccessMsg('Store configuration updated successfully! Catalog, Trade-In, and POS rules updated.');
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to update store settings.');
     } finally {
@@ -192,6 +203,61 @@ export default function StoreSettingsPage() {
         </div>
       ) : (
         <form onSubmit={handleSave} className="space-y-6">
+          {/* Shop Business Type Configuration */}
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+            <div className="flex items-center gap-3 border-b border-slate-800 pb-3">
+              <div className="w-9 h-9 rounded-lg bg-sky-950 border border-sky-800 text-sky-400 flex items-center justify-center">
+                {shopType === 'MOBILE_ELECTRONICS' ? <Smartphone className="w-5 h-5" /> : <Store className="w-5 h-5" />}
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-white">Shop Business Category</h2>
+                <p className="text-xs text-slate-400">
+                  Choose whether this store operates as a standard Retail Shop or a Mobile & Electronics Shop (enables IMEI/Serial identifiers & device Trade-In defaults).
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <button
+                type="button"
+                disabled={!isOwner}
+                onClick={() => setShopType('RETAIL')}
+                className={`p-4 rounded-xl border text-left transition flex items-start gap-3 disabled:opacity-60 ${
+                  shopType === 'RETAIL'
+                    ? 'bg-emerald-950/50 border-emerald-500 text-white'
+                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
+                }`}
+              >
+                <Store className={`w-5 h-5 shrink-0 mt-0.5 ${shopType === 'RETAIL' ? 'text-emerald-400' : 'text-slate-500'}`} />
+                <div>
+                  <div className="font-bold text-sm text-white">General Retail Shop</div>
+                  <div className="text-xs text-slate-400 mt-1">
+                    Standard SKU, product codes, carton unpacking, and barcode-driven grocery / clothing / general sales.
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={!isOwner}
+                onClick={() => setShopType('MOBILE_ELECTRONICS')}
+                className={`p-4 rounded-xl border text-left transition flex items-start gap-3 disabled:opacity-60 ${
+                  shopType === 'MOBILE_ELECTRONICS'
+                    ? 'bg-sky-950/50 border-sky-500 text-white'
+                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
+                }`}
+              >
+                <Smartphone className={`w-5 h-5 shrink-0 mt-0.5 ${shopType === 'MOBILE_ELECTRONICS' ? 'text-sky-400' : 'text-slate-500'}`} />
+                <div>
+                  <div className="font-bold text-sm text-white">Mobile & Electronics Shop</div>
+                  <div className="text-xs text-slate-400 mt-1">
+                    Prioritizes IMEI / Serial number tracking per device, device trade-in valuation workflows, and invoice installment billing.
+                  </div>
+                </div>
+              </button>
+            </div>
+          </div>
+
           {/* Loyalty Points Configuration */}
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
             <div className="flex items-center gap-3 border-b border-slate-800 pb-3">

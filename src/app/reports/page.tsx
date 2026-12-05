@@ -26,16 +26,23 @@ import { useAuthStore } from '../../lib/auth-store';
 import { Pagination } from '../../components/Pagination';
 import { TableSkeleton } from '../../components/TableSkeleton';
 import { EmptyState } from '../../components/EmptyState';
+import { PeriodFilterBar, PeriodPreset, computePresetDateRange } from '../../components/PeriodFilterBar';
 
 interface SaleItem {
   id: string;
   invoiceNumber: string;
-  completedAt: string;
-  totalGrossAmount: number;
-  totalDiscountAmount: number;
-  totalTaxAmount: number;
-  totalNetAmount: number;
-  status: 'COMPLETED' | 'PARTIALLY_REFUNDED' | 'REFUNDED' | 'VOIDED';
+  sourceChannel?: string;
+  createdAt?: string;
+  completedAt?: string;
+  totalAmount?: number;
+  paidAmount?: number;
+  discountAmount?: number;
+  taxAmount?: number;
+  totalGrossAmount?: number;
+  totalDiscountAmount?: number;
+  totalTaxAmount?: number;
+  totalNetAmount?: number;
+  status: 'COMPLETED' | 'PARTIALLY_PAID' | 'PARTIALLY_REFUNDED' | 'REFUNDED' | 'VOIDED';
   branchId: string;
   cashierId: string;
   customer?: {
@@ -68,22 +75,26 @@ interface SaleItem {
 export default function SalesReportsPage() {
   const { isAuthenticated } = useAuthStore();
 
-  // Date Presets State
-  const [datePreset, setDatePreset] = useState<'TODAY' | 'YESTERDAY' | 'THIS_WEEK' | 'THIS_MONTH' | 'CUSTOM'>('THIS_MONTH');
-  const [startDate, setStartDate] = useState(() => {
-    const d = new Date();
-    d.setDate(1); // First day of this month
-    return d.toISOString().split('T')[0];
-  });
-  const [endDate, setEndDate] = useState(() => {
-    return new Date().toISOString().split('T')[0];
-  });
+  // Date Presets State (Days / Weeks / Months / Custom / All)
+  const [datePreset, setDatePreset] = useState<PeriodPreset>('THIS_MONTH');
+  const [startDate, setStartDate] = useState(() => computePresetDateRange('THIS_MONTH').startDate);
+  const [endDate, setEndDate] = useState(() => computePresetDateRange('THIS_MONTH').endDate);
 
   // Filters State
   const [branchFilter, setBranchFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [sourceChannelFilter, setSourceChannelFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [branches, setBranches] = useState<Array<{ id: string; name: string; code: string }>>([]);
+  const [reportSummary, setReportSummary] = useState<{
+    totalInvoices: number;
+    grossVolume: number;
+    totalPaid: number;
+    totalDue: number;
+    completedCount: number;
+    partiallyPaidCount: number;
+    refundedCount: number;
+  } | null>(null);
 
   // Data & Pagination State
   const [sales, setSales] = useState<SaleItem[]>([]);
@@ -111,37 +122,6 @@ export default function SalesReportsPage() {
     loadBranches();
   }, [isAuthenticated]);
 
-  // Handle Preset Changes
-  const handlePresetChange = (preset: typeof datePreset) => {
-    setDatePreset(preset);
-    const today = new Date();
-    const todayStr = today.toISOString().split('T')[0];
-
-    if (preset === 'TODAY') {
-      setStartDate(todayStr);
-      setEndDate(todayStr);
-    } else if (preset === 'YESTERDAY') {
-      const y = new Date();
-      y.setDate(y.getDate() - 1);
-      const yStr = y.toISOString().split('T')[0];
-      setStartDate(yStr);
-      setEndDate(yStr);
-    } else if (preset === 'THIS_WEEK') {
-      const d = new Date();
-      const day = d.getDay();
-      const diff = d.getDate() - day + (day === 0 ? -6 : 1); // Monday
-      const monday = new Date(d.setDate(diff));
-      setStartDate(monday.toISOString().split('T')[0]);
-      setEndDate(todayStr);
-    } else if (preset === 'THIS_MONTH') {
-      const d = new Date();
-      d.setDate(1);
-      setStartDate(d.toISOString().split('T')[0]);
-      setEndDate(todayStr);
-    }
-    setPage(1);
-  };
-
   // Fetch Sales Data
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -154,19 +134,25 @@ export default function SalesReportsPage() {
           limit: limit.toString(),
         });
 
-        if (startDate) params.append('startDate', new Date(startDate).toISOString());
-        if (endDate) {
-          const end = new Date(endDate);
-          end.setHours(23, 59, 59, 999);
-          params.append('endDate', end.toISOString());
+        if (datePreset !== 'ALL' && datePreset !== 'CUSTOM') {
+          params.append('period', datePreset);
+        } else if (datePreset === 'CUSTOM') {
+          if (startDate) params.append('startDate', new Date(startDate).toISOString());
+          if (endDate) {
+            const end = new Date(endDate);
+            end.setHours(23, 59, 59, 999);
+            params.append('endDate', end.toISOString());
+          }
         }
         if (branchFilter !== 'ALL') params.append('branchId', branchFilter);
         if (statusFilter !== 'ALL') params.append('status', statusFilter);
+        if (sourceChannelFilter !== 'ALL') params.append('sourceChannel', sourceChannelFilter);
         if (searchQuery.trim()) params.append('search', searchQuery.trim());
 
-        const res = await apiClient<{ items: SaleItem[]; meta: any }>(`/pos/sales?${params.toString()}`);
+        const res = await apiClient<{ items: SaleItem[]; summary?: any; meta: any }>(`/pos/sales?${params.toString()}`);
         if (res && res.items) {
           setSales(res.items);
+          setReportSummary(res.summary || null);
           setTotalSalesCount(res.meta?.total || res.items.length);
           setTotalPages(res.meta?.totalPages || 1);
         }
@@ -178,7 +164,7 @@ export default function SalesReportsPage() {
     };
 
     fetchSales();
-  }, [isAuthenticated, page, limit, startDate, endDate, branchFilter, statusFilter, searchQuery]);
+  }, [isAuthenticated, page, limit, datePreset, startDate, endDate, branchFilter, statusFilter, sourceChannelFilter, searchQuery]);
 
   // Financial Metrics Calculations
   const metrics = useMemo(() => {
@@ -190,9 +176,12 @@ export default function SalesReportsPage() {
 
     sales.forEach((s) => {
       if (s.status !== 'VOIDED') {
-        totalRevenue += Number(s.totalNetAmount || 0);
-        totalDiscounts += Number(s.totalDiscountAmount || 0);
-        totalTax += Number(s.totalTaxAmount || 0);
+        const net = Number(s.totalAmount ?? s.totalNetAmount ?? 0);
+        const disc = Number(s.discountAmount ?? s.totalDiscountAmount ?? 0);
+        const tax = Number(s.taxAmount ?? s.totalTaxAmount ?? 0);
+        totalRevenue += net;
+        totalDiscounts += disc;
+        totalTax += tax;
 
         (s.payments || []).forEach((p) => {
           if (p.tenderType === 'CASH') totalCash += Number(p.amount || 0);
@@ -201,19 +190,21 @@ export default function SalesReportsPage() {
       }
     });
 
-    const completedCount = sales.filter((s) => s.status === 'COMPLETED').length;
-    const aov = completedCount > 0 ? totalRevenue / completedCount : 0;
+    const settledCount = sales.filter((s) => s.status === 'COMPLETED' || s.status === 'PARTIALLY_PAID').length;
+    const effectiveRevenue = reportSummary ? Number(reportSummary.grossVolume || 0) : totalRevenue;
+    const effectiveCount = reportSummary ? Number(reportSummary.totalInvoices || 0) : settledCount;
+    const aov = effectiveCount > 0 ? effectiveRevenue / effectiveCount : 0;
 
     return {
-      totalRevenue,
+      totalRevenue: effectiveRevenue,
       totalDiscounts,
       totalTax,
       totalCash,
       totalCard,
-      completedCount,
+      completedCount: reportSummary ? Number(reportSummary.completedCount || 0) : settledCount,
       aov,
     };
-  }, [sales]);
+  }, [sales, reportSummary]);
 
   // Cashier Performance Aggregation
   const cashierStats = useMemo(() => {
@@ -233,7 +224,7 @@ export default function SalesReportsPage() {
 
       if (s.status !== 'VOIDED') {
         existing.count += 1;
-        existing.revenue += Number(s.totalNetAmount || 0);
+        existing.revenue += Number(s.totalAmount ?? s.totalNetAmount ?? 0);
       }
 
       map.set(cid, existing);
@@ -251,29 +242,40 @@ export default function SalesReportsPage() {
 
     const headers = [
       'Invoice Number',
+      'Channel',
       'Date & Time',
       'Status',
       'Customer',
       'Cashier',
-      'Gross Amount (LKR)',
       'Discount (LKR)',
       'Tax (LKR)',
       'Net Total (LKR)',
+      'Paid Amount (LKR)',
+      'Balance Due (LKR)',
       'Payment Tenders',
     ];
 
-    const rows = sales.map((s) => [
-      `"${s.invoiceNumber}"`,
-      `"${new Date(s.completedAt).toLocaleString()}"`,
-      `"${s.status}"`,
-      `"${s.customer?.name || 'Walk-in Customer'}"`,
-      `"${s.cashier ? `${s.cashier.firstName} ${s.cashier.lastName}` : 'Cashier'}"`,
-      Number(s.totalGrossAmount || 0).toFixed(2),
-      Number(s.totalDiscountAmount || 0).toFixed(2),
-      Number(s.totalTaxAmount || 0).toFixed(2),
-      Number(s.totalNetAmount || 0).toFixed(2),
-      `"${(s.payments || []).map((p) => `${p.tenderType}: ${p.amount}`).join('; ')}"`,
-    ]);
+    const rows = sales.map((s) => {
+      const net = Number(s.totalAmount ?? s.totalNetAmount ?? 0);
+      const disc = Number(s.discountAmount ?? s.totalDiscountAmount ?? 0);
+      const tax = Number(s.taxAmount ?? s.totalTaxAmount ?? 0);
+      const paid = Number(s.paidAmount ?? net);
+      const due = Math.max(0, net - paid);
+      return [
+        `"${s.invoiceNumber}"`,
+        `"${s.sourceChannel || 'POS'}"`,
+        `"${new Date(s.createdAt || s.completedAt || '').toLocaleString()}"`,
+        `"${s.status}"`,
+        `"${s.customer?.name || 'Walk-in Customer'}"`,
+        `"${s.cashier ? `${s.cashier.firstName} ${s.cashier.lastName}` : 'Cashier'}"`,
+        disc.toFixed(2),
+        tax.toFixed(2),
+        net.toFixed(2),
+        paid.toFixed(2),
+        due.toFixed(2),
+        `"${(s.payments || []).map((p) => `${p.tenderType}: ${p.amount}`).join('; ')}"`,
+      ];
+    });
 
     const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
     const encodedUri = encodeURI(csvContent);
@@ -324,66 +326,21 @@ export default function SalesReportsPage() {
         </div>
       </div>
 
-      {/* Date Presets & Filter Bar */}
-      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl space-y-3">
-        {/* Preset Chips */}
-        <div className="flex flex-wrap items-center gap-1.5 pb-2 border-b border-slate-800 text-xs">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1 flex items-center">
-            <Calendar className="w-3.5 h-3.5 mr-1 text-slate-500" />
-            Date Range:
-          </span>
-          {[
-            { id: 'TODAY', label: 'Today' },
-            { id: 'YESTERDAY', label: 'Yesterday' },
-            { id: 'THIS_WEEK', label: 'This Week' },
-            { id: 'THIS_MONTH', label: 'This Month' },
-            { id: 'CUSTOM', label: 'Custom' },
-          ].map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => handlePresetChange(preset.id as any)}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
-                datePreset === preset.id
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-800'
-              }`}
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
+      {/* Period & Filter Bar */}
+      <PeriodFilterBar
+        period={datePreset}
+        startDate={startDate}
+        endDate={endDate}
+        onChange={(next) => {
+          setDatePreset(next.period);
+          setStartDate(next.startDate);
+          setEndDate(next.endDate);
+          setPage(1);
+        }}
+      />
 
-        {/* Date Inputs, Branch Dropdown, Search */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-          <div>
-            <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Start Date</label>
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => {
-                setStartDate(e.target.value);
-                setDatePreset('CUSTOM');
-                setPage(1);
-              }}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">End Date</label>
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => {
-                setEndDate(e.target.value);
-                setDatePreset('CUSTOM');
-                setPage(1);
-              }}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
-            />
-          </div>
-
+      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
           <div>
             <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Store Branch</label>
             <select
@@ -404,6 +361,42 @@ export default function SalesReportsPage() {
           </div>
 
           <div>
+            <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Payment Status</label>
+            <select
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="COMPLETED">COMPLETED</option>
+              <option value="PARTIALLY_PAID">PARTIALLY PAID</option>
+              <option value="PARTIALLY_REFUNDED">PARTIALLY REFUNDED</option>
+              <option value="REFUNDED">REFUNDED</option>
+              <option value="VOIDED">VOIDED</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Source Channel</label>
+            <select
+              value={sourceChannelFilter}
+              onChange={(e) => {
+                setSourceChannelFilter(e.target.value);
+                setPage(1);
+              }}
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+            >
+              <option value="ALL">All Channels</option>
+              <option value="INVOICE">Sales Invoices (Back Office)</option>
+              <option value="POS">POS Terminal</option>
+              <option value="TRADE_IN">Trade-In Settlements</option>
+            </select>
+          </div>
+
+          <div>
             <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Search Invoice</label>
             <div className="relative">
               <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-500" />
@@ -414,7 +407,7 @@ export default function SalesReportsPage() {
                   setSearchQuery(e.target.value);
                   setPage(1);
                 }}
-                placeholder="Invoice number..."
+                placeholder="Invoice #, customer..."
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
               />
             </div>
@@ -525,65 +518,94 @@ export default function SalesReportsPage() {
                     icon={Receipt}
                     title="No Sales Transactions Found"
                     description="No checkout sales recorded matching the selected date range and filters."
-                    isSearchActive={!!searchQuery || branchFilter !== 'ALL' || statusFilter !== 'ALL'}
+                    isSearchActive={!!searchQuery || branchFilter !== 'ALL' || statusFilter !== 'ALL' || sourceChannelFilter !== 'ALL'}
                     onResetFilters={() => {
+                      const nextRange = computePresetDateRange('THIS_MONTH');
                       setSearchQuery('');
                       setBranchFilter('ALL');
                       setStatusFilter('ALL');
-                      handlePresetChange('THIS_MONTH');
+                      setSourceChannelFilter('ALL');
+                      setDatePreset('THIS_MONTH');
+                      setStartDate(nextRange.startDate);
+                      setEndDate(nextRange.endDate);
+                      setPage(1);
                     }}
                     theme="dark"
                   />
                 ) : (
-                  sales.map((s) => (
-                    <tr key={s.id} className="hover:bg-slate-800/50 transition">
-                      <td className="py-3.5 px-4 font-mono font-bold text-white">
-                        <span className="text-emerald-400">{s.invoiceNumber}</span>
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-400 whitespace-nowrap">
-                        {new Date(s.completedAt).toLocaleString()}
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <div className="font-semibold text-slate-200">
-                          {s.cashier ? `${s.cashier.firstName} ${s.cashier.lastName}` : 'Front Desk'}
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <div className="text-slate-300">{s.customer?.name || 'Walk-in'}</div>
-                        {s.customer?.phone && (
-                          <div className="text-[10px] text-slate-500 font-mono">{s.customer.phone}</div>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <div className="flex flex-wrap gap-1">
-                          {(s.payments || []).map((p, idx) => (
-                            <span
-                              key={idx}
-                              className="px-1.5 py-0.5 bg-slate-950 border border-slate-800 rounded text-[10px] font-mono text-slate-300"
-                            >
-                              {p.tenderType}: {Number(p.amount || 0).toFixed(0)}
+                  sales.map((s) => {
+                    const netTotal = Number(s.totalAmount ?? s.totalNetAmount ?? 0);
+                    const paidAmt = Number(s.paidAmount ?? netTotal);
+                    const balanceDue = Math.max(0, netTotal - paidAmt);
+
+                    return (
+                      <tr key={s.id} className="hover:bg-slate-800/50 transition">
+                        <td className="py-3.5 px-4 font-mono font-bold text-white">
+                          <div className="text-emerald-400">{s.invoiceNumber}</div>
+                          {s.sourceChannel && (
+                            <span className="text-[9px] text-slate-500 font-sans uppercase">
+                              {s.sourceChannel}
                             </span>
-                          ))}
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4 text-right font-mono font-bold text-emerald-400 text-sm">
-                        LKR {Number(s.totalNetAmount || 0).toFixed(2)}
-                      </td>
-                      <td className="py-3.5 px-4 text-center">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            s.status === 'COMPLETED'
-                              ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
-                              : s.status === 'REFUNDED'
-                              ? 'bg-rose-950 text-rose-300 border border-rose-800'
-                              : 'bg-amber-950 text-amber-300 border border-amber-800'
-                          }`}
-                        >
-                          {s.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-400 whitespace-nowrap">
+                          {new Date(s.createdAt || s.completedAt || '').toLocaleString()}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="font-semibold text-slate-200">
+                            {s.cashier ? `${s.cashier.firstName} ${s.cashier.lastName}` : 'Front Desk'}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="text-slate-300">{s.customer?.name || 'Walk-in'}</div>
+                          {s.customer?.phone && (
+                            <div className="text-[10px] text-slate-500 font-mono">{s.customer.phone}</div>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="flex flex-wrap gap-1">
+                            {(s.payments || []).length > 0 ? (
+                              (s.payments || []).map((p, idx) => (
+                                <span
+                                  key={idx}
+                                  className="px-1.5 py-0.5 bg-slate-950 border border-slate-800 rounded text-[10px] font-mono text-slate-300"
+                                >
+                                  {p.tenderType}: {Number(p.amount || 0).toFixed(0)}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-[10px] text-amber-400 font-semibold">CREDIT / DUE</span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 text-right font-mono">
+                          <div className="font-bold text-emerald-400 text-sm">
+                            LKR {netTotal.toFixed(2)}
+                          </div>
+                          {balanceDue > 0.009 && (
+                            <div className="text-[10px] text-amber-400">
+                              Paid {paidAmt.toFixed(2)} • Due {balanceDue.toFixed(2)}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 text-center">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              s.status === 'COMPLETED'
+                                ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
+                                : s.status === 'REFUNDED'
+                                ? 'bg-rose-950 text-rose-300 border border-rose-800'
+                                : s.status === 'PARTIALLY_PAID'
+                                ? 'bg-orange-950 text-orange-300 border border-orange-700'
+                                : 'bg-amber-950 text-amber-300 border border-amber-800'
+                            }`}
+                          >
+                            {s.status.replace(/_/g, ' ')}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>

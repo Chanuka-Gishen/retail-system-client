@@ -733,7 +733,9 @@ export default function PosTerminalPage() {
         v.sku.toLowerCase().includes(q) ||
         v.variantName.toLowerCase().includes(q) ||
         prodName.includes(q) ||
-        (v.barcode && v.barcode.toLowerCase().includes(q))
+        (v.barcode && v.barcode.toLowerCase().includes(q)) ||
+        (v.imeiNumber && v.imeiNumber.toLowerCase().includes(q)) ||
+        (v.serialNumber && v.serialNumber.toLowerCase().includes(q))
       );
     });
   }, [variants, products, pickerSearchQuery, selectedCategoryId]);
@@ -868,6 +870,8 @@ export default function PosTerminalPage() {
     const match = variants.find(
       (v) =>
         (v.barcode && v.barcode.toLowerCase() === targetQuery.toLowerCase()) ||
+        (v.imeiNumber && v.imeiNumber.toLowerCase() === targetQuery.toLowerCase()) ||
+        (v.serialNumber && v.serialNumber.toLowerCase() === targetQuery.toLowerCase()) ||
         v.sku.toLowerCase() === targetQuery.toLowerCase(),
     );
 
@@ -1647,7 +1651,7 @@ export default function PosTerminalPage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Scan barcode or enter SKU (e.g. 1.5*SKU)..."
+                placeholder="Scan barcode, IMEI, SN, or enter SKU (e.g. 1.5*SKU)..."
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-11 pr-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition"
                 autoFocus
               />
@@ -1739,6 +1743,16 @@ export default function PosTerminalPage() {
                         <span className="font-mono text-emerald-400 font-semibold">
                           {item.variant.sku}
                         </span>
+                        {item.variant.imeiNumber && (
+                          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-sky-950/60 text-sky-300 border border-sky-800/60">
+                            IMEI: {item.variant.imeiNumber}
+                          </span>
+                        )}
+                        {item.variant.serialNumber && (
+                          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-indigo-950/60 text-indigo-300 border border-indigo-800/60">
+                            SN: {item.variant.serialNumber}
+                          </span>
+                        )}
                         <span>&bull;</span>
                         <span
                           className="inline-flex items-center space-x-1"
@@ -2409,7 +2423,7 @@ export default function PosTerminalPage() {
                         }
                       }
                     }}
-                    placeholder="Filter products by name, SKU, or barcode..."
+                    placeholder="Filter products by name, SKU, IMEI, SN, or barcode..."
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-8 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                   />
                   {pickerSearchQuery && (
@@ -2535,6 +2549,7 @@ export default function PosTerminalPage() {
                         <div className="flex items-center justify-between gap-1 mb-1">
                           <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider truncate">
                             {v.sku}
+                            {v.imeiNumber ? ` • IMEI ${v.imeiNumber}` : v.serialNumber ? ` • SN ${v.serialNumber}` : ''}
                           </span>
                           {totalSelectedForVariant > 0 ? (
                             <span className="text-[10px] font-black bg-emerald-600 text-white px-2 py-0.5 rounded-full flex items-center space-x-1">

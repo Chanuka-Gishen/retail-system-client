@@ -17,6 +17,7 @@ export interface UserProfile {
   role: string;
   isOwner?: boolean;
   merchantId: string;
+  shopType?: 'RETAIL' | 'MOBILE_ELECTRONICS';
   permissions?: string[];
 }
 
@@ -65,6 +66,8 @@ export const ROUTE_ACCESS_RULES: RouteAccessRule[] = [
   { prefix: '/pos', permissions: ['pos.sale.create', 'pos.session.open', 'pos.session.close', 'pos.return.process'] },
   { prefix: '/invoices', permissions: ['pos.sale.view', 'pos.sale.create', 'pos.return.process'] },
   { prefix: '/quotations', permissions: ['pos.sale.view', 'pos.sale.create'] },
+  { prefix: '/credit-notes', permissions: ['pos.sale.view', 'pos.sale.create', 'pos.return.process'] },
+  { prefix: '/trade-ins', permissions: ['pos.sale.view', 'pos.sale.create', 'pos.return.process'] },
   { prefix: '/returns', permissions: ['pos.return.process', 'pos.sale.view'] },
   { prefix: '/reports', permissions: ['pos.sale.view', 'reports.branch.view', 'sales.reports.view', 'accounting.reports.view', 'purchasing.reports.view'] },
   { prefix: '/dashboard', permissions: [] },
@@ -100,7 +103,7 @@ export function canAccessPath(user: UserProfile | null | undefined, pathname: st
 }
 
 export function getFirstAllowedPath(user: UserProfile | null | undefined): string {
-  const candidates = ['/pos', '/dashboard', '/catalog', '/inventory', '/purchasing/orders', '/accounting', '/customers'];
+  const candidates = ['/dashboard', '/invoices', '/pos', '/catalog', '/inventory', '/purchasing/orders', '/accounting', '/customers'];
   return candidates.find((p) => canAccessPath(user, p)) || '/dashboard';
 }
 

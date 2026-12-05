@@ -7,6 +7,7 @@ export interface CachedProduct {
   code: string;
   name: string;
   unit: string;
+  itemIdentifierType?: string;
   categoryId?: string;
   taxProfileId?: string;
   taxRate?: number;
@@ -36,6 +37,8 @@ export interface CachedVariant {
   productId: string;
   sku: string;
   barcode?: string;
+  imeiNumber?: string;
+  serialNumber?: string;
   variantName: string;
   costPrice: number;
   sellingPrice: number;
@@ -158,7 +161,7 @@ export class PosOfflineDatabase extends Dexie {
 
 export const posDb = new PosOfflineDatabase();
 
-const POS_CATALOG_SCHEMA_VERSION = '2';
+const POS_CATALOG_SCHEMA_VERSION = '3';
 
 export async function pullCatalogDelta(): Promise<{ count: number; watermark: string }> {
   try {
@@ -204,6 +207,7 @@ export async function pullCatalogDelta(): Promise<{ count: number; watermark: st
             code: prod.code,
             name: prod.name,
             unit: prod.unit,
+            itemIdentifierType: prod.itemIdentifierType || 'SKU',
             categoryId: prod.categoryId || undefined,
             taxProfileId: prod.taxProfileId,
             taxRate: taxProfile ? Number(taxProfile.ratePercentage) : 0,
@@ -217,6 +221,8 @@ export async function pullCatalogDelta(): Promise<{ count: number; watermark: st
                 productId: prod.id,
                 sku: v.sku,
                 barcode: v.barcode,
+                imeiNumber: v.imeiNumber || undefined,
+                serialNumber: v.serialNumber || undefined,
                 variantName: v.variantName,
                 costPrice: Number(v.costPrice),
                 sellingPrice: Number(v.sellingPrice),

@@ -19,14 +19,21 @@ import {
   Minus,
   Plus,
   Check,
+  CreditCard,
+  Banknote,
+  FilePlus2,
+  Trash2,
+  Calendar,
 } from 'lucide-react';
 import { apiClient } from '../../lib/api-client';
-import { useAuthStore } from '../../lib/auth-store';
+import { useAuthStore, useHasMounted } from '../../lib/auth-store';
 import { Pagination } from '../../components/Pagination';
 import { TableSkeleton } from '../../components/TableSkeleton';
 import { EmptyState } from '../../components/EmptyState';
 import { useHardwareStore } from '../../lib/hardware-store';
 import { CustomerReturnModal } from '../../components/CustomerReturnModal';
+import { PeriodFilterBar, PeriodPreset } from '../../components/PeriodFilterBar';
+import { QuotationCustomerPicker, SelectedQuoteCustomer } from '../../components/QuotationCustomerPicker';
 
 interface ReturnItemState {
   saleItemId: string;
@@ -45,6 +52,7 @@ interface ReturnItemState {
 
 export default function InvoicesPage() {
   const router = useRouter();
+  const hasMounted = useHasMounted();
   const { isAuthenticated } = useAuthStore();
   // Handle URL param ?action=return
   useEffect(() => {
@@ -57,8 +65,21 @@ export default function InvoicesPage() {
   }, []);
 
   const [invoices, setInvoices] = useState<any[]>([]);
+  const [summary, setSummary] = useState<{
+    totalInvoices: number;
+    grossVolume: number;
+    totalPaid: number;
+    totalDue: number;
+    completedCount: number;
+    partiallyPaidCount: number;
+    refundedCount: number;
+  } | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [sourceChannelFilter, setSourceChannelFilter] = useState('');
+  const [periodFilter, setPeriodFilter] = useState<PeriodPreset>('ALL');
+  const [startDateFilter, setStartDateFilter] = useState('');
+  const [endDateFilter, setEndDateFilter] = useState('');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
   const [totalPages, setTotalPages] = useState(1);
@@ -92,6 +113,50 @@ export default function InvoicesPage() {
   const [quickInvoiceNumber, setQuickInvoiceNumber] = useState('');
   const [isLookingUp, setIsLookingUp] = useState(false);
 
+  // Create Standalone Sales Invoice Modal State
+  const [isCreateInvoiceOpen, setIsCreateInvoiceOpen] = useState(false);
+  const [branches, setBranches] = useState<Array<{ id: string; name: string; code: string }>>([]);
+  const [warehouses, setWarehouses] = useState<Array<{ id: string; name: string; code: string; branchId: string }>>([]);
+  const [invBranchId, setInvBranchId] = useState('');
+  const [invWarehouseId, setInvWarehouseId] = useState('');
+  const [invCustomer, setInvCustomer] = useState<SelectedQuoteCustomer | null>(null);
+  const [invCustomerCreditInfo, setInvCustomerCreditInfo] = useState<{ creditLimit: number; outstandingBalance: number } | null>(null);
+  const [invDueDate, setInvDueDate] = useState('');
+  const [invNotes, setInvNotes] = useState('');
+  const [invCartDiscount, setInvCartDiscount] = useState('0');
+  const [invProductQuery, setInvProductQuery] = useState('');
+  const [invCatalogOptions, setInvCatalogOptions] = useState<any[]>([]);
+  const [isSearchingCatalog, setIsSearchingCatalog] = useState(false);
+  const [invLines, setInvLines] = useState<
+    Array<{
+      variantId: string;
+      sku: string;
+      name: string;
+      quantity: string;
+      unitPrice: string;
+      discountAmount: string;
+      imeiNumber: string;
+      serialNumber: string;
+    }>
+  >([]);
+  const [invPayments, setInvPayments] = useState<Array<{ tenderType: 'CASH' | 'CARD' | 'BANK_TRANSFER'; amount: string; referenceNumber: string }>>([
+    { tenderType: 'CASH', amount: '', referenceNumber: '' },
+  ]);
+  const [invCreateError, setInvCreateError] = useState<string | null>(null);
+  const [isSubmittingInvoice, setIsSubmittingInvoice] = useState(false);
+
+  // Record Installment Payment Modal State
+  const [paymentTargetInvoice, setPaymentTargetInvoice] = useState<any | null>(null);
+  const [installmentPayments, setInstallmentPayments] = useState<
+    Array<{ tenderType: 'CASH' | 'CARD' | 'BANK_TRANSFER'; amount: string; referenceNumber: string }>
+  >([{ tenderType: 'CASH', amount: '', referenceNumber: '' }]);
+  const [openCreditNotes, setOpenCreditNotes] = useState<any[]>([]);
+  const [selectedCreditNoteId, setSelectedCreditNoteId] = useState('');
+  const [creditNoteApplyAmount, setCreditNoteApplyAmount] = useState('');
+  const [paymentNote, setPaymentNote] = useState('');
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
+
   // 1. Auth Guard
   useEffect(() => {
     if (!isAuthenticated) {
@@ -109,9 +174,17 @@ export default function InvoicesPage() {
       params.set('limit', String(limit));
       if (search) params.set('search', search);
       if (statusFilter) params.set('status', statusFilter);
+      if (sourceChannelFilter) params.set('sourceChannel', sourceChannelFilter);
+      if (periodFilter !== 'ALL' && periodFilter !== 'CUSTOM') {
+        params.set('period', periodFilter);
+      } else if (periodFilter === 'CUSTOM') {
+        if (startDateFilter) params.set('startDate', startDateFilter);
+        if (endDateFilter) params.set('endDate', endDateFilter);
+      }
 
       const res = await apiClient<any>(`/pos/sales?${params.toString()}`);
       setInvoices(res?.items || (Array.isArray(res) ? res : []));
+      setSummary(res?.summary || null);
       if (res?.meta) {
         setTotalPages(res.meta.totalPages || 1);
         setTotalItems(res.meta.total || 0);
@@ -125,13 +198,13 @@ export default function InvoicesPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [search, statusFilter]);
+  }, [search, statusFilter, sourceChannelFilter, periodFilter, startDateFilter, endDateFilter]);
 
   useEffect(() => {
     if (isAuthenticated) {
       fetchInvoices();
     }
-  }, [page, limit, search, statusFilter, isAuthenticated]);
+  }, [page, limit, search, statusFilter, sourceChannelFilter, periodFilter, startDateFilter, endDateFilter, isAuthenticated]);
 
   // 3. Fetch Receipt for Selected Invoice
   const handleOpenReceipt = async (invoiceId: string) => {
@@ -668,11 +741,261 @@ export default function InvoicesPage() {
     window.print();
   };
 
-  // Metrics computation
-  const totalInvoicesCount = invoices.length;
-  const totalRevenue = invoices.reduce((sum, inv) => sum + Number(inv.totalAmount || 0), 0);
-  const completedCount = invoices.filter((i) => i.status === 'COMPLETED').length;
-  const refundedCount = invoices.filter((i) => i.status === 'REFUNDED' || i.status === 'PARTIALLY_REFUNDED').length;
+  // Create Standalone Sales Invoice Helpers
+  const loadOrgAndCatalog = async (qText = '') => {
+    setIsSearchingCatalog(true);
+    try {
+      const [brRes, whRes, catRes] = await Promise.all([
+        branches.length === 0 ? apiClient<any>('/merchant/branches') : Promise.resolve(null),
+        warehouses.length === 0 ? apiClient<any>('/merchant/warehouses') : Promise.resolve(null),
+        apiClient<any>(`/catalog/products?page=1&limit=25${qText ? `&search=${encodeURIComponent(qText)}` : ''}`),
+      ]);
+      if (brRes) {
+        const bList = Array.isArray(brRes) ? brRes : brRes?.items || [];
+        setBranches(bList);
+        if (!invBranchId && bList[0]?.id) {
+          setInvBranchId(bList[0].id);
+        }
+      }
+      if (whRes) {
+        const wList = Array.isArray(whRes) ? whRes : whRes?.items || [];
+        setWarehouses(wList);
+      }
+      const pList = catRes?.items || (Array.isArray(catRes) ? catRes : []);
+      const flatVariants: any[] = [];
+      for (const p of pList) {
+        for (const v of p.variants || []) {
+          flatVariants.push({
+            variantId: v.id,
+            sku: v.sku,
+            name: v.variantName && v.variantName !== p.name ? `${p.name} - ${v.variantName}` : p.name,
+            sellingPrice: Number(v.sellingPrice || 0),
+            imeiNumber: v.imeiNumber || '',
+            serialNumber: v.serialNumber || '',
+          });
+        }
+      }
+      setInvCatalogOptions(flatVariants);
+    } catch {
+      // keep existing
+    } finally {
+      setIsSearchingCatalog(false);
+    }
+  };
+
+  const handleOpenCreateInvoice = () => {
+    setInvCustomer(null);
+    setInvCustomerCreditInfo(null);
+    setInvDueDate('');
+    setInvNotes('');
+    setInvCartDiscount('0');
+    setInvProductQuery('');
+    setInvLines([]);
+    setInvPayments([{ tenderType: 'CASH', amount: '', referenceNumber: '' }]);
+    setInvCreateError(null);
+    setIsCreateInvoiceOpen(true);
+    loadOrgAndCatalog('');
+  };
+
+  useEffect(() => {
+    if (!isCreateInvoiceOpen) return;
+    const t = setTimeout(() => {
+      loadOrgAndCatalog(invProductQuery.trim());
+    }, 250);
+    return () => clearTimeout(t);
+  }, [invProductQuery, isCreateInvoiceOpen]);
+
+  useEffect(() => {
+    if (!invCustomer?.id) {
+      setInvCustomerCreditInfo(null);
+      return;
+    }
+    apiClient<any>(`/customers/${invCustomer.id}`)
+      .then((c) => {
+        setInvCustomerCreditInfo({
+          creditLimit: Number(c?.creditLimit || 0),
+          outstandingBalance: Number(c?.outstandingBalance || 0),
+        });
+      })
+      .catch(() => setInvCustomerCreditInfo(null));
+  }, [invCustomer?.id]);
+
+  const handleAddVariantToInvoice = (opt: any) => {
+    setInvLines((prev) => {
+      const existingIdx = prev.findIndex((l) => l.variantId === opt.variantId);
+      if (existingIdx >= 0) {
+        return prev.map((l, idx) =>
+          idx === existingIdx ? { ...l, quantity: String(Number(l.quantity || 0) + 1) } : l,
+        );
+      }
+      return [
+        ...prev,
+        {
+          variantId: opt.variantId,
+          sku: opt.sku,
+          name: opt.name,
+          quantity: '1',
+          unitPrice: String(opt.sellingPrice),
+          discountAmount: '0',
+          imeiNumber: opt.imeiNumber || '',
+          serialNumber: opt.serialNumber || '',
+        },
+      ];
+    });
+  };
+
+  const invoiceBuilderTotals = useMemo(() => {
+    let sub = 0;
+    let itemDisc = 0;
+    for (const l of invLines) {
+      const q = Math.max(0, Number(l.quantity || 0));
+      const p = Math.max(0, Number(l.unitPrice || 0));
+      const d = Math.max(0, Number(l.discountAmount || 0));
+      sub += q * p;
+      itemDisc += Math.min(q * p, d);
+    }
+    const cartDisc = Math.max(0, Number(invCartDiscount || 0));
+    const netTotal = Math.max(0, sub - itemDisc - cartDisc);
+    const initialPaid = invPayments.reduce((s, p) => s + Math.max(0, Number(p.amount || 0)), 0);
+    const balanceDue = Math.max(0, netTotal - initialPaid);
+    return { sub, itemDisc, cartDisc, netTotal, initialPaid, balanceDue };
+  }, [invLines, invCartDiscount, invPayments]);
+
+  const handleSubmitCreateInvoice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!invBranchId) {
+      setInvCreateError('Please select a branch.');
+      return;
+    }
+    if (invLines.length === 0) {
+      setInvCreateError('Please add at least one product item.');
+      return;
+    }
+    if (invoiceBuilderTotals.balanceDue > 0.009 && !invCustomer?.id) {
+      setInvCreateError('A registered customer must be attached for partial or unpaid credit invoices.');
+      return;
+    }
+
+    setIsSubmittingInvoice(true);
+    setInvCreateError(null);
+    try {
+      const cleanPayments = invPayments
+        .filter((p) => Number(p.amount) > 0)
+        .map((p) => ({
+          tenderType: p.tenderType,
+          amount: Number(p.amount),
+          referenceNumber: p.referenceNumber.trim() || undefined,
+        }));
+
+      const created = await apiClient<any>('/pos/sales/invoices', {
+        method: 'POST',
+        body: {
+          branchId: invBranchId,
+          warehouseId: invWarehouseId || undefined,
+          customerId: invCustomer?.id || undefined,
+          cartDiscountAmount: invoiceBuilderTotals.cartDisc,
+          dueDate: invDueDate ? new Date(invDueDate).toISOString() : undefined,
+          notes: invNotes.trim() || undefined,
+          items: invLines.map((l) => ({
+            variantId: l.variantId,
+            quantity: Number(l.quantity || 1),
+            unitPrice: Number(l.unitPrice || 0),
+            discountAmount: Number(l.discountAmount || 0),
+            imeiNumber: l.imeiNumber.trim() || undefined,
+            serialNumber: l.serialNumber.trim() || undefined,
+          })),
+          payments: cleanPayments,
+        },
+      });
+
+      setIsCreateInvoiceOpen(false);
+      setSuccessMsg(
+        `Sales Invoice ${created.invoiceNumber} created (${created.status}). Total LKR ${Number(created.totalAmount || 0).toFixed(2)}.`,
+      );
+      await fetchInvoices();
+    } catch (err: any) {
+      setInvCreateError(err.message || 'Failed to create sales invoice.');
+    } finally {
+      setIsSubmittingInvoice(false);
+    }
+  };
+
+  // Record Installment Payment Helpers
+  const handleOpenRecordPayment = async (inv: any) => {
+    const remaining = Math.max(0, Number(inv.totalAmount || 0) - Number(inv.paidAmount || 0));
+    setPaymentTargetInvoice(inv);
+    setInstallmentPayments([{ tenderType: 'CASH', amount: remaining.toFixed(2), referenceNumber: '' }]);
+    setSelectedCreditNoteId('');
+    setCreditNoteApplyAmount('');
+    setPaymentNote('');
+    setPaymentError(null);
+    setOpenCreditNotes([]);
+
+    if (inv.customer?.id) {
+      try {
+        const res = await apiClient<any>(
+          `/sales/credit-notes?customerId=${inv.customer.id}&limit=20`,
+        );
+        const list = (res?.items || []).filter(
+          (cn: any) => Number(cn.remainingAmount || 0) > 0 && (cn.status === 'OPEN' || cn.status === 'PARTIALLY_APPLIED'),
+        );
+        setOpenCreditNotes(list);
+      } catch {
+        // ignore credit note lookup error
+      }
+    }
+  };
+
+  const handleSubmitInstallmentPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!paymentTargetInvoice) return;
+
+    const cleanPayments = installmentPayments
+      .filter((p) => Number(p.amount) > 0)
+      .map((p) => ({
+        tenderType: p.tenderType,
+        amount: Number(p.amount),
+        referenceNumber: p.referenceNumber.trim() || undefined,
+      }));
+    const cnAmt = selectedCreditNoteId && Number(creditNoteApplyAmount) > 0 ? Number(creditNoteApplyAmount) : undefined;
+
+    if (cleanPayments.length === 0 && !cnAmt) {
+      setPaymentError('Enter a payment amount or select a credit note to apply.');
+      return;
+    }
+
+    setIsSubmittingPayment(true);
+    setPaymentError(null);
+    try {
+      const updated = await apiClient<any>(`/pos/sales/${paymentTargetInvoice.id}/payments`, {
+        method: 'POST',
+        body: {
+          payments: cleanPayments,
+          creditNoteId: selectedCreditNoteId || undefined,
+          creditNoteAmount: cnAmt,
+          notes: paymentNote.trim() || undefined,
+        },
+      });
+      setPaymentTargetInvoice(null);
+      setSuccessMsg(
+        `Payment recorded for ${updated.invoiceNumber}. Current status: ${updated.status}.`,
+      );
+      await fetchInvoices();
+    } catch (err: any) {
+      setPaymentError(err.message || 'Failed to record payment.');
+    } finally {
+      setIsSubmittingPayment(false);
+    }
+  };
+
+  // Metrics computation (prefer backend summary across entire filtered dataset)
+  const totalInvoicesCount = summary?.totalInvoices ?? invoices.length;
+  const totalRevenue = summary?.grossVolume ?? invoices.reduce((sum, inv) => sum + Number(inv.totalAmount || 0), 0);
+  const totalCollected = summary?.totalPaid ?? invoices.reduce((sum, inv) => sum + Number(inv.paidAmount || inv.totalAmount || 0), 0);
+  const totalBalanceDue = summary?.totalDue ?? invoices.reduce((sum, inv) => sum + Math.max(0, Number(inv.totalAmount || 0) - Number(inv.paidAmount || 0)), 0);
+  const completedCount = summary?.completedCount ?? invoices.filter((i) => i.status === 'COMPLETED').length;
+  const partiallyPaidCount = summary?.partiallyPaidCount ?? invoices.filter((i) => i.status === 'PARTIALLY_PAID').length;
+  const refundedCount = summary?.refundedCount ?? invoices.filter((i) => i.status === 'REFUNDED' || i.status === 'PARTIALLY_REFUNDED').length;
 
   return (
     <div className="flex-1 bg-slate-950 p-6 max-w-7xl mx-auto w-full space-y-6">
@@ -688,7 +1011,16 @@ export default function InvoicesPage() {
           </p>
         </div>
 
-        <div className="flex items-center space-x-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            onClick={handleOpenCreateInvoice}
+            className="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs flex items-center space-x-2 transition shadow-sm"
+            title="Create standalone Sales Invoice (full, partial, or credit — no POS terminal required)"
+          >
+            <FilePlus2 className="w-4 h-4" />
+            <span>Create Sales Invoice</span>
+          </button>
+
           <button
             onClick={() => setIsQuickReturnOpen(true)}
             className="px-3.5 py-2.5 bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold rounded-xl text-xs flex items-center space-x-2 transition"
@@ -763,8 +1095,11 @@ export default function InvoicesPage() {
             <ShoppingBag className="w-6 h-6" />
           </div>
           <div>
-            <div className="text-xs text-slate-400 uppercase font-semibold">Completed Orders</div>
-            <div className="text-2xl font-black text-white mt-0.5">{completedCount}</div>
+            <div className="text-xs text-slate-400 uppercase font-semibold">Collected Paid</div>
+            <div className="text-xl font-black text-white mt-0.5">
+              LKR {totalCollected.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+            </div>
+            <div className="text-[11px] text-slate-400">{completedCount} Completed</div>
           </div>
         </div>
 
@@ -773,19 +1108,37 @@ export default function InvoicesPage() {
             <RotateCcw className="w-6 h-6" />
           </div>
           <div>
-            <div className="text-xs text-slate-400 uppercase font-semibold">Returns & Refunds</div>
-            <div className="text-2xl font-black text-amber-400 mt-0.5">{refundedCount}</div>
+            <div className="text-xs text-slate-400 uppercase font-semibold">Receivable Due / Refunds</div>
+            <div className="text-xl font-black text-amber-400 mt-0.5">
+              LKR {totalBalanceDue.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+            </div>
+            <div className="text-[11px] text-slate-400">
+              {partiallyPaidCount} Partial • {refundedCount} Returned
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Search & Status Filters */}
-      <div className="flex flex-col sm:flex-row gap-3">
+      {/* Period Filter Bar (Days / Weeks / Months / Custom) */}
+      <PeriodFilterBar
+        period={periodFilter}
+        startDate={startDateFilter}
+        endDate={endDateFilter}
+        onChange={(next) => {
+          setPeriodFilter(next.period);
+          setStartDateFilter(next.startDate);
+          setEndDateFilter(next.endDate);
+          setPage(1);
+        }}
+      />
+
+      {/* Search, Channel & Status Filters */}
+      <div className="flex flex-col lg:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search by invoice number (e.g. INV-BR-...), customer name, or cashier..."
+            placeholder="Search by invoice number (e.g. INV-...), customer name, mobile, or cashier..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-10 pr-10 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
@@ -801,8 +1154,22 @@ export default function InvoicesPage() {
           )}
         </div>
 
+        <select
+          value={sourceChannelFilter}
+          onChange={(e) => {
+            setSourceChannelFilter(e.target.value);
+            setPage(1);
+          }}
+          className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 font-semibold focus:outline-none focus:border-emerald-500"
+        >
+          <option value="">All Channels</option>
+          <option value="INVOICE">Sales Invoices (Back Office)</option>
+          <option value="POS">POS Terminal</option>
+          <option value="TRADE_IN">Trade-In Settlements</option>
+        </select>
+
         <div className="flex items-center space-x-1.5 overflow-x-auto pb-1 sm:pb-0">
-          {['', 'COMPLETED', 'PARTIALLY_REFUNDED', 'REFUNDED'].map((st) => (
+          {['', 'COMPLETED', 'PARTIALLY_PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].map((st) => (
             <button
               key={st}
               onClick={() => {
@@ -815,7 +1182,7 @@ export default function InvoicesPage() {
                   : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
               }`}
             >
-              {st === '' ? 'ALL INVOICES' : st.replace('_', ' ')}
+              {st === '' ? 'ALL INVOICES' : st.replace(/_/g, ' ')}
             </button>
           ))}
         </div>
@@ -866,14 +1233,30 @@ export default function InvoicesPage() {
                 invoices.map((inv) => {
                   const tenders = (inv.payments || []).map((p: any) => p.tenderType).join(', ');
                   const canReturn = inv.status !== 'REFUNDED' && inv.status !== 'VOIDED';
+                  const totalAmt = Number(inv.totalAmount || 0);
+                  const paidAmt = Number(inv.paidAmount ?? totalAmt);
+                  const balanceDue = Math.max(0, totalAmt - paidAmt);
+                  const canRecordPayment =
+                    balanceDue > 0.009 &&
+                    inv.sourceChannel !== 'POS' &&
+                    inv.status !== 'REFUNDED' &&
+                    inv.status !== 'VOIDED';
 
                   return (
                     <tr key={inv.id} className="hover:bg-slate-850 transition">
-                      <td className="py-3 px-4 font-mono font-bold text-blue-400">
-                        {inv.invoiceNumber}
+                      <td className="py-3 px-4">
+                        <div className="font-mono font-bold text-blue-400">{inv.invoiceNumber}</div>
+                        <span className="inline-block mt-0.5 text-[9px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-800 text-slate-400 border border-slate-700">
+                          {inv.sourceChannel || 'POS'}
+                        </span>
                       </td>
                       <td className="py-3 px-4 text-slate-300">
-                        {new Date(inv.createdAt).toLocaleString()}
+                        <div>{new Date(inv.createdAt).toLocaleString()}</div>
+                        {inv.dueDate && balanceDue > 0.009 && (
+                          <div className="text-[10px] text-amber-400">
+                            Due: {new Date(inv.dueDate).toLocaleDateString()}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4 font-semibold text-white">
                         {inv.customer?.name || (
@@ -888,11 +1271,18 @@ export default function InvoicesPage() {
                       </td>
                       <td className="py-3 px-4 text-center">
                         <span className="bg-slate-800 text-slate-300 px-2 py-0.5 rounded text-[10px] font-semibold border border-slate-700">
-                          {tenders || 'CASH'}
+                          {tenders || (balanceDue > 0 ? 'CREDIT / UNPAID' : 'CASH')}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-right font-extrabold text-emerald-400">
-                        {Number(inv.totalAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                      <td className="py-3 px-4 text-right">
+                        <div className="font-extrabold text-emerald-400">
+                          {totalAmt.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        </div>
+                        {balanceDue > 0.009 && (
+                          <div className="text-[10px] font-semibold text-amber-400">
+                            Paid {paidAmt.toFixed(2)} • Due {balanceDue.toFixed(2)}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-center">
                         <span
@@ -901,13 +1291,25 @@ export default function InvoicesPage() {
                               ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
                               : inv.status === 'REFUNDED'
                               ? 'bg-rose-950 text-rose-300 border border-rose-800'
+                              : inv.status === 'PARTIALLY_PAID'
+                              ? 'bg-orange-950 text-orange-300 border border-orange-700'
                               : 'bg-amber-950 text-amber-300 border border-amber-800'
                           }`}
                         >
-                          {inv.status}
+                          {inv.status.replace(/_/g, ' ')}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                        {canRecordPayment && (
+                          <button
+                            onClick={() => handleOpenRecordPayment(inv)}
+                            className="px-2.5 py-1.5 bg-emerald-950 hover:bg-emerald-900 text-emerald-300 border border-emerald-700 rounded-lg text-xs font-semibold inline-flex items-center space-x-1 transition"
+                            title="Record installment payment or apply credit note"
+                          >
+                            <CreditCard className="w-3.5 h-3.5" />
+                            <span>Pay Due</span>
+                          </button>
+                        )}
                         <button
                           onClick={() => handleOpenReceipt(inv.id)}
                           className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-blue-400 hover:text-blue-300 rounded-lg text-xs font-semibold inline-flex items-center space-x-1 transition"
@@ -1062,6 +1464,13 @@ export default function InvoicesPage() {
                     {(receiptData.items || []).map((item: any, idx: number) => (
                       <div key={idx} className="space-y-0.5">
                         <div className="font-semibold text-slate-900 leading-tight">{item.name}</div>
+                        {(item.imeiNumber || item.serialNumber) && (
+                          <div className="text-[10px] font-mono text-slate-600">
+                            {item.imeiNumber ? `IMEI: ${item.imeiNumber}` : ''}
+                            {item.imeiNumber && item.serialNumber ? ' | ' : ''}
+                            {item.serialNumber ? `SN: ${item.serialNumber}` : ''}
+                          </div>
+                        )}
                         <div className="flex justify-between text-[11px] text-slate-600">
                           <span>
                             {item.quantity} x {Number(item.unitPrice).toFixed(2)}
@@ -1097,6 +1506,18 @@ export default function InvoicesPage() {
                       <span>TOTAL:</span>
                       <span>LKR {Number(receiptData.pricing?.grandTotal || 0).toFixed(2)}</span>
                     </div>
+                    {Number(receiptData.pricing?.balanceDue || 0) > 0.009 && (
+                      <>
+                        <div className="flex justify-between text-emerald-700 font-bold">
+                          <span>Paid So Far:</span>
+                          <span>LKR {Number(receiptData.pricing?.paidAmount || 0).toFixed(2)}</span>
+                        </div>
+                        <div className="flex justify-between text-amber-700 font-extrabold">
+                          <span>BALANCE DUE:</span>
+                          <span>LKR {Number(receiptData.pricing?.balanceDue || 0).toFixed(2)}</span>
+                        </div>
+                      </>
+                    )}
                   </div>
 
                   {/* Payments & Tenders */}
@@ -1174,7 +1595,16 @@ export default function InvoicesPage() {
                       {(receiptData.items || []).map((i: any, idx: number) => (
                         <tr key={idx}>
                           <td className="p-2 font-mono text-[11px]">{i.sku}</td>
-                          <td className="p-2 font-medium">{i.name}</td>
+                          <td className="p-2 font-medium">
+                            <div>{i.name}</div>
+                            {(i.imeiNumber || i.serialNumber) && (
+                              <div className="text-[10px] font-mono text-slate-500">
+                                {i.imeiNumber ? `IMEI: ${i.imeiNumber}` : ''}
+                                {i.imeiNumber && i.serialNumber ? ' • ' : ''}
+                                {i.serialNumber ? `SN: ${i.serialNumber}` : ''}
+                              </div>
+                            )}
+                          </td>
                           <td className="p-2 text-right">{Number(i.unitPrice).toFixed(2)}</td>
                           <td className="p-2 text-center">{i.quantity}</td>
                           <td className="p-2 text-right font-bold">{Number(i.lineTotal).toFixed(2)}</td>
@@ -1204,6 +1634,18 @@ export default function InvoicesPage() {
                       <span>Total:</span>
                       <span>LKR {Number(receiptData.pricing?.grandTotal || 0).toFixed(2)}</span>
                     </div>
+                    {Number(receiptData.pricing?.balanceDue || 0) > 0.009 && (
+                      <>
+                        <div className="flex justify-between text-emerald-700 font-semibold">
+                          <span>Paid Amount:</span>
+                          <span>LKR {Number(receiptData.pricing?.paidAmount || 0).toFixed(2)}</span>
+                        </div>
+                        <div className="flex justify-between text-amber-700 font-black">
+                          <span>Balance Due:</span>
+                          <span>LKR {Number(receiptData.pricing?.balanceDue || 0).toFixed(2)}</span>
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
               )}
@@ -1729,6 +2171,631 @@ export default function InvoicesPage() {
                 >
                   {isLookingUp ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
                   <span>Lookup Invoice</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          MODAL 4: CREATE STANDALONE SALES INVOICE (SUPPORTS PARTIAL / CREDIT)
+          ========================================================================= */}
+      {hasMounted && isCreateInvoiceOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+            <div className="p-4 border-b border-slate-800 bg-slate-950 flex items-center justify-between">
+              <div className="flex items-center space-x-2.5">
+                <FilePlus2 className="w-5 h-5 text-emerald-400" />
+                <div>
+                  <h2 className="text-base font-bold text-white">Create Sales Invoice</h2>
+                  <p className="text-[11px] text-slate-400">
+                    Issue back-office invoices with full, partial, or deferred credit payments — no POS session required
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsCreateInvoiceOpen(false)}
+                className="text-slate-400 hover:text-white p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitCreateInvoice} className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
+              {invCreateError && (
+                <div className="p-3 bg-rose-950 border border-rose-800 rounded-xl text-rose-300 flex items-center space-x-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{invCreateError}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 uppercase mb-1">
+                    Branch *
+                  </label>
+                  <select
+                    value={invBranchId}
+                    onChange={(e) => {
+                      setInvBranchId(e.target.value);
+                      setInvWarehouseId('');
+                    }}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+                    required
+                  >
+                    <option value="">Select branch...</option>
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name} ({b.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 uppercase mb-1">
+                    Fulfillment Warehouse
+                  </label>
+                  <select
+                    value={invWarehouseId}
+                    onChange={(e) => setInvWarehouseId(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+                  >
+                    <option value="">Branch Default Warehouse</option>
+                    {warehouses
+                      .filter((w) => !invBranchId || w.branchId === invBranchId)
+                      .map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name} ({w.code})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 uppercase mb-1">
+                    Payment Due Date (Optional)
+                  </label>
+                  <input
+                    type="date"
+                    value={invDueDate}
+                    onChange={(e) => setInvDueDate(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+
+              {/* Customer Selection */}
+              <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2">
+                <QuotationCustomerPicker customer={invCustomer} onChange={setInvCustomer} />
+                {invCustomerCreditInfo && (
+                  <div className="text-[11px] text-slate-300 flex flex-wrap gap-4 pt-1">
+                    <span>
+                      Credit Limit:{' '}
+                      <strong className="text-emerald-400">
+                        LKR {invCustomerCreditInfo.creditLimit.toFixed(2)}
+                      </strong>
+                    </span>
+                    <span>
+                      Current Outstanding:{' '}
+                      <strong className="text-amber-400">
+                        LKR {invCustomerCreditInfo.outstandingBalance.toFixed(2)}
+                      </strong>
+                    </span>
+                    <span>
+                      Available Credit:{' '}
+                      <strong className="text-sky-400">
+                        LKR {Math.max(0, invCustomerCreditInfo.creditLimit - invCustomerCreditInfo.outstandingBalance).toFixed(2)}
+                      </strong>
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Product Picker Search */}
+              <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-white uppercase tracking-wider text-[11px]">
+                    Add Line Items (Name, SKU, IMEI, or Serial #)
+                  </span>
+                  {isSearchingCatalog && (
+                    <span className="text-[11px] text-slate-400">Searching...</span>
+                  )}
+                </div>
+
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={invProductQuery}
+                    onChange={(e) => setInvProductQuery(e.target.value)}
+                    placeholder="Type product name, SKU, IMEI, or serial number..."
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                {invCatalogOptions.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-40 overflow-y-auto pr-1">
+                    {invCatalogOptions.slice(0, 12).map((opt) => (
+                      <button
+                        key={opt.variantId}
+                        type="button"
+                        onClick={() => handleAddVariantToInvoice(opt)}
+                        className="text-left p-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-emerald-500/60 transition flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold text-white truncate">{opt.name}</div>
+                          <div className="text-[10px] font-mono text-slate-400 truncate">
+                            {opt.sku}
+                            {opt.imeiNumber ? ` • IMEI ${opt.imeiNumber}` : opt.serialNumber ? ` • SN ${opt.serialNumber}` : ''}
+                          </div>
+                        </div>
+                        <span className="text-emerald-400 font-bold shrink-0">
+                          +{opt.sellingPrice.toFixed(0)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Selected Invoice Lines */}
+                {invLines.length > 0 && (
+                  <div className="overflow-x-auto border border-slate-800 rounded-xl mt-2">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-900 text-slate-400 uppercase text-[10px]">
+                        <tr>
+                          <th className="py-2 px-3">Item / Identifiers</th>
+                          <th className="py-2 px-2 w-20 text-center">Qty</th>
+                          <th className="py-2 px-2 w-28 text-right">Unit Price</th>
+                          <th className="py-2 px-2 w-24 text-right">Discount</th>
+                          <th className="py-2 px-3 w-28 text-right">Line Total</th>
+                          <th className="py-2 px-2 w-10"></th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800">
+                        {invLines.map((line, idx) => {
+                          const lt = Math.max(
+                            0,
+                            Number(line.quantity || 0) * Number(line.unitPrice || 0) -
+                              Number(line.discountAmount || 0),
+                          );
+                          return (
+                            <tr key={line.variantId} className="bg-slate-950">
+                              <td className="py-2 px-3 space-y-1">
+                                <div className="font-semibold text-white">{line.name}</div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  <input
+                                    type="text"
+                                    value={line.imeiNumber}
+                                    onChange={(e) =>
+                                      setInvLines((prev) =>
+                                        prev.map((l, i) => (i === idx ? { ...l, imeiNumber: e.target.value } : l)),
+                                      )
+                                    }
+                                    placeholder="IMEI (optional)"
+                                    className="bg-slate-900 border border-slate-800 rounded px-2 py-0.5 text-[10px] text-sky-300 w-32"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={line.serialNumber}
+                                    onChange={(e) =>
+                                      setInvLines((prev) =>
+                                        prev.map((l, i) => (i === idx ? { ...l, serialNumber: e.target.value } : l)),
+                                      )
+                                    }
+                                    placeholder="Serial # (optional)"
+                                    className="bg-slate-900 border border-slate-800 rounded px-2 py-0.5 text-[10px] text-indigo-300 w-32"
+                                  />
+                                </div>
+                              </td>
+                              <td className="py-2 px-2">
+                                <input
+                                  type="number"
+                                  min="0.01"
+                                  step="0.01"
+                                  value={line.quantity}
+                                  onChange={(e) =>
+                                    setInvLines((prev) =>
+                                      prev.map((l, i) => (i === idx ? { ...l, quantity: e.target.value } : l)),
+                                    )
+                                  }
+                                  className="w-full bg-slate-900 border border-slate-800 rounded px-2 py-1 text-center text-white"
+                                />
+                              </td>
+                              <td className="py-2 px-2">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="0.01"
+                                  value={line.unitPrice}
+                                  onChange={(e) =>
+                                    setInvLines((prev) =>
+                                      prev.map((l, i) => (i === idx ? { ...l, unitPrice: e.target.value } : l)),
+                                    )
+                                  }
+                                  className="w-full bg-slate-900 border border-slate-800 rounded px-2 py-1 text-right text-white"
+                                />
+                              </td>
+                              <td className="py-2 px-2">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="0.01"
+                                  value={line.discountAmount}
+                                  onChange={(e) =>
+                                    setInvLines((prev) =>
+                                      prev.map((l, i) => (i === idx ? { ...l, discountAmount: e.target.value } : l)),
+                                    )
+                                  }
+                                  className="w-full bg-slate-900 border border-slate-800 rounded px-2 py-1 text-right text-white"
+                                />
+                              </td>
+                              <td className="py-2 px-3 text-right font-bold text-emerald-400">
+                                {lt.toFixed(2)}
+                              </td>
+                              <td className="py-2 px-2 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setInvLines((prev) => prev.filter((_, i) => i !== idx))
+                                  }
+                                  className="text-rose-400 hover:text-rose-300"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {/* Payments & Summary */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-white uppercase text-[11px]">
+                      Initial Payments (Leave blank or less for Partial / Credit)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setInvPayments((prev) => [
+                          ...prev,
+                          { tenderType: 'CARD', amount: '', referenceNumber: '' },
+                        ])
+                      }
+                      className="text-emerald-400 hover:text-emerald-300 text-[11px] font-semibold"
+                    >
+                      + Add Method
+                    </button>
+                  </div>
+
+                  {invPayments.map((p, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <select
+                        value={p.tenderType}
+                        onChange={(e) =>
+                          setInvPayments((prev) =>
+                            prev.map((row, i) =>
+                              i === idx ? { ...row, tenderType: e.target.value as any } : row,
+                            ),
+                          )
+                        }
+                        className="bg-slate-900 border border-slate-800 rounded-lg px-2 py-1.5 text-white"
+                      >
+                        <option value="CASH">CASH</option>
+                        <option value="CARD">CARD</option>
+                        <option value="BANK_TRANSFER">BANK TRANSFER</option>
+                      </select>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={p.amount}
+                        onChange={(e) =>
+                          setInvPayments((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, amount: e.target.value } : row)),
+                          )
+                        }
+                        placeholder="Amount"
+                        className="flex-1 bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-white text-right"
+                      />
+                      <input
+                        type="text"
+                        value={p.referenceNumber}
+                        onChange={(e) =>
+                          setInvPayments((prev) =>
+                            prev.map((row, i) =>
+                              i === idx ? { ...row, referenceNumber: e.target.value } : row,
+                            ),
+                          )
+                        }
+                        placeholder="Ref #"
+                        className="w-24 bg-slate-900 border border-slate-800 rounded-lg px-2 py-1.5 text-white"
+                      />
+                    </div>
+                  ))}
+
+                  <div className="pt-1 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setInvPayments([
+                          {
+                            tenderType: invPayments[0]?.tenderType || 'CASH',
+                            amount: invoiceBuilderTotals.netTotal.toFixed(2),
+                            referenceNumber: '',
+                          },
+                        ])
+                      }
+                      className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-[11px]"
+                    >
+                      Pay Full ({invoiceBuilderTotals.netTotal.toFixed(2)})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInvPayments([{ tenderType: 'CASH', amount: '', referenceNumber: '' }])}
+                      className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-[11px]"
+                    >
+                      Unpaid / Credit
+                    </button>
+                  </div>
+                </div>
+
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <label className="text-slate-400">Invoice Discount (LKR):</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={invCartDiscount}
+                      onChange={(e) => setInvCartDiscount(e.target.value)}
+                      className="w-32 bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1 text-right text-white"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    value={invNotes}
+                    onChange={(e) => setInvNotes(e.target.value)}
+                    placeholder="Invoice remarks / terms..."
+                    className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-white"
+                  />
+                  <div className="border-t border-slate-800 pt-2 space-y-1 text-xs">
+                    <div className="flex justify-between text-slate-400">
+                      <span>Subtotal:</span>
+                      <span>LKR {invoiceBuilderTotals.sub.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between text-white font-bold text-sm">
+                      <span>Invoice Total:</span>
+                      <span className="text-emerald-400">LKR {invoiceBuilderTotals.netTotal.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between text-slate-300">
+                      <span>Initial Paid:</span>
+                      <span>LKR {invoiceBuilderTotals.initialPaid.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between font-bold">
+                      <span>Balance Due ({invoiceBuilderTotals.balanceDue > 0.009 ? 'PARTIALLY PAID' : 'COMPLETED'}):</span>
+                      <span className={invoiceBuilderTotals.balanceDue > 0.009 ? 'text-amber-400' : 'text-emerald-400'}>
+                        LKR {invoiceBuilderTotals.balanceDue.toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsCreateInvoiceOpen(false)}
+                  className="px-4 py-2 bg-slate-800 text-slate-300 hover:text-white rounded-xl font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingInvoice || invLines.length === 0}
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl font-bold flex items-center space-x-2"
+                >
+                  {isSubmittingInvoice ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                  <span>Issue Sales Invoice</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          MODAL 5: RECORD INSTALLMENT PAYMENT ON PARTIALLY PAID INVOICE
+          ========================================================================= */}
+      {hasMounted && paymentTargetInvoice && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+            <div className="p-4 border-b border-slate-800 bg-slate-950 flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <CreditCard className="w-5 h-5 text-emerald-400" />
+                <h3 className="text-sm font-bold text-white">
+                  Record Payment — {paymentTargetInvoice.invoiceNumber}
+                </h3>
+              </div>
+              <button
+                onClick={() => setPaymentTargetInvoice(null)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitInstallmentPayment} className="p-5 space-y-4 text-xs">
+              <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-1">
+                <div className="flex justify-between text-slate-400">
+                  <span>Customer:</span>
+                  <span className="text-white font-semibold">{paymentTargetInvoice.customer?.name || 'Customer'}</span>
+                </div>
+                <div className="flex justify-between text-slate-400">
+                  <span>Invoice Total:</span>
+                  <span className="text-white">LKR {Number(paymentTargetInvoice.totalAmount || 0).toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between text-slate-400">
+                  <span>Already Paid:</span>
+                  <span className="text-emerald-400">LKR {Number(paymentTargetInvoice.paidAmount || 0).toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between font-bold text-amber-400 pt-1 border-t border-slate-800">
+                  <span>Remaining Balance Due:</span>
+                  <span>
+                    LKR{' '}
+                    {Math.max(
+                      0,
+                      Number(paymentTargetInvoice.totalAmount || 0) - Number(paymentTargetInvoice.paidAmount || 0),
+                    ).toFixed(2)}
+                  </span>
+                </div>
+              </div>
+
+              {paymentError && (
+                <div className="p-3 bg-rose-950 border border-rose-800 rounded-xl text-rose-300 flex items-center space-x-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{paymentError}</span>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-slate-300 font-semibold">Payment Breakdown</label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setInstallmentPayments((prev) => [
+                        ...prev,
+                        { tenderType: 'CARD', amount: '', referenceNumber: '' },
+                      ])
+                    }
+                    className="text-emerald-400 hover:text-emerald-300 text-[11px] font-semibold"
+                  >
+                    + Add Tender
+                  </button>
+                </div>
+
+                {installmentPayments.map((p, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <select
+                      value={p.tenderType}
+                      onChange={(e) =>
+                        setInstallmentPayments((prev) =>
+                          prev.map((row, i) =>
+                            i === idx ? { ...row, tenderType: e.target.value as any } : row,
+                          ),
+                        )
+                      }
+                      className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-white"
+                    >
+                      <option value="CASH">CASH</option>
+                      <option value="CARD">CARD</option>
+                      <option value="BANK_TRANSFER">BANK TRANSFER</option>
+                    </select>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={p.amount}
+                      onChange={(e) =>
+                        setInstallmentPayments((prev) =>
+                          prev.map((row, i) => (i === idx ? { ...row, amount: e.target.value } : row)),
+                        )
+                      }
+                      placeholder="Amount"
+                      className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-white text-right"
+                    />
+                    <input
+                      type="text"
+                      value={p.referenceNumber}
+                      onChange={(e) =>
+                        setInstallmentPayments((prev) =>
+                          prev.map((row, i) =>
+                            i === idx ? { ...row, referenceNumber: e.target.value } : row,
+                          ),
+                        )
+                      }
+                      placeholder="Ref #"
+                      className="w-24 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-white"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              {openCreditNotes.length > 0 && (
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2">
+                  <label className="block font-semibold text-sky-300">
+                    Optional: Apply Customer Credit Note
+                  </label>
+                  <select
+                    value={selectedCreditNoteId}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setSelectedCreditNoteId(id);
+                      const cn = openCreditNotes.find((x) => x.id === id);
+                      if (cn) {
+                        const remDue = Math.max(
+                          0,
+                          Number(paymentTargetInvoice.totalAmount || 0) - Number(paymentTargetInvoice.paidAmount || 0),
+                        );
+                        setCreditNoteApplyAmount(String(Math.min(Number(cn.remainingAmount || 0), remDue)));
+                      } else {
+                        setCreditNoteApplyAmount('');
+                      }
+                    }}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-white"
+                  >
+                    <option value="">-- Do not apply credit note --</option>
+                    {openCreditNotes.map((cn) => (
+                      <option key={cn.id} value={cn.id}>
+                        {cn.creditNoteNumber} — Rem: LKR {Number(cn.remainingAmount).toFixed(2)}
+                      </option>
+                    ))}
+                  </select>
+                  {selectedCreditNoteId && (
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={creditNoteApplyAmount}
+                      onChange={(e) => setCreditNoteApplyAmount(e.target.value)}
+                      placeholder="Credit note amount to apply"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-white text-right"
+                    />
+                  )}
+                </div>
+              )}
+
+              <input
+                type="text"
+                value={paymentNote}
+                onChange={(e) => setPaymentNote(e.target.value)}
+                placeholder="Payment note / reference (optional)"
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-white"
+              />
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPaymentTargetInvoice(null)}
+                  className="px-3.5 py-2 bg-slate-800 text-slate-300 hover:text-white rounded-xl font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingPayment}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl font-bold flex items-center space-x-1.5"
+                >
+                  {isSubmittingPayment ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                  <span>Save Payment</span>
                 </button>
               </div>
             </form>

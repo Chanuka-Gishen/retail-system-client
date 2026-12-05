@@ -79,7 +79,7 @@ export const navSections: NavParentSection[] = [
         href: '/invoices',
         icon: Receipt,
         badge: null,
-        description: 'Sales slips & tax invoices',
+        description: 'Sales invoices, partial payments & slips',
       },
       {
         name: 'Quotations',
@@ -87,6 +87,20 @@ export const navSections: NavParentSection[] = [
         icon: FileText,
         badge: null,
         description: 'Quote invoices & convert to sale',
+      },
+      {
+        name: 'Credit Notes',
+        href: '/credit-notes',
+        icon: FileCheck,
+        badge: null,
+        description: 'Sales credit notes & invoice settlements',
+      },
+      {
+        name: 'Device Trade-In',
+        href: '/trade-ins',
+        icon: ArrowLeftRight,
+        badge: null,
+        description: 'Trade-in intake, reduced valuation & resale',
       },
       {
         name: 'Customer Returns',
@@ -347,6 +361,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                   role: me.isOwner ? 'MERCHANT_OWNER' : me.role,
                   isOwner: Boolean(me.isOwner),
                   merchantId: me.merchantId || prevUser?.merchantId || '',
+                  shopType: me.merchant?.shopType || prevUser?.shopType || 'RETAIL',
                   permissions: me.permissions,
                 });
               }
